@@ -29,9 +29,9 @@ The event-level system of the paper (Section 6 of the main README): a luggage de
    | `yolo26-custom` | `weights/yolo26s_p234rich_beta1.pt` | `yolo26x.pt` (official COCO) | B |
 
    Only the luggage detector differs between *official* and *custom*; persons always come from the official model of the same family. Edit `MODEL_PROFILES` at the top of the script to use other weights.
-3. **Videos** — put the clips in `videos/` at the repository root (the 13 clips of the paper's Table 10):
+3. **Videos** — put the clips in `videos/` at the repository root (the 14 clips of the paper's Table 10):
    - **ABODA** videos 1–11 — https://github.com/kevinlin311tw/ABODA → `videos/video1.avi` … `videos/video11.avi`
-   - **i-LIDS AVSS 2007** *medium* (the development clip) and *easy* → `videos/AVSS07_medium.mpg`, `videos/AVSS07_easy.mpg`; the *hard* clip `videos/AVSS07_hard.mpg` was used only for the tracker comparison — distributed separately under their own terms
+   - **i-LIDS AVSS 2007** *medium* (the development clip) and *easy* and *hard* → `videos/AVSS07_medium.mpg`, `videos/AVSS07_easy.mpg`, `videos/AVSS07_hard.mpg` — distributed separately under their own terms
 
    Any other fixed-camera video works as well; pass its path on the command line.
 
@@ -44,7 +44,7 @@ From the repository root:
 python pipeline/unattended_luggage.py --model yolov12-custom videos/video1.avi          # Environment A
 python pipeline/unattended_luggage.py --model yolo26-custom  videos/video1.avi          # Environment B
 
-# all 13 clips (TEST_VIDEOS) with both profiles of one family, plus a summary table
+# all 14 clips (TEST_VIDEOS) with both profiles of one family, plus a summary table
 python pipeline/unattended_luggage.py --all --models yolov12-official,yolov12-custom    # Environment A
 python pipeline/unattended_luggage.py --all --models yolo26-official,yolo26-custom      # Environment B
 
@@ -82,7 +82,7 @@ A preview window opens while a single clip runs (keys: `q` quit, `space` pause, 
 - **Identities survive gaps** — weak detections keep tracks alive (never start them), a fragment inside a recent person box goes only to that person, lost people are revived with OSNet for up to 26 s.
 - **Alarm** — owner farther than 2.5 h (or hidden 4 s after being seen near the bag) starts the clock; 10 s with the bag visible raises a latched alarm; a return must hold within 2.0 h for 1.5 s to reset it.
 
-All thresholds are named constants at the top of `unattended_luggage.py`; the values are those of the paper (main README §6.3). They were tuned on the AVSS 2007 medium clip only; the other twelve clips were run unchanged. With no options the script runs exactly the paper's algorithm: `TRACKER = "ours"`, `ALARM_RULE = "paper"` and `IMPROVE` empty. The `IMPROVE` set holds opt-in fixes that are **not** part of the paper and are off by default.
+All thresholds are named constants at the top of `unattended_luggage.py`; the values are those of the paper (main README §6.3). They were tuned on the AVSS 2007 medium clip only; the other thirteen clips were run unchanged. With no options the script runs exactly the paper's algorithm: `TRACKER = "ours"`, `ALARM_RULE = "paper"` and `IMPROVE` empty. The `IMPROVE` set holds opt-in fixes that are **not** part of the paper and are off by default.
 
 ## Tracker comparison and alarm rule
 

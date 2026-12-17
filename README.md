@@ -40,7 +40,7 @@
 >
 > **How:** two axes per detector, under one rule — *every added refinement block starts as an identity mapping and every loss change reduces to the stock objective at its default values*, so all pretrained weights load unchanged (the stride-4 head, DySample and the removed stride-32 branch are the three structural exceptions). **Loss / assignment:** curriculum area weighting (YOLOv12s) and a flattened task-alignment exponent **β 6 → 1** (YOLO26s). **Architecture:** a stride-4 level **appended** with level-specific gated blocks (YOLOv12s), or **inserted** into the PAN with the stride-32 head removed and depth moved to the finest levels (YOLO26s, **−27.7% parameters**).
 >
-> **Result:** small-object mAP@50 **+3.44%** (YOLO26s) and **+2.85%** (YOLOv12s) — **9.5 and 11.0 standard errors** above a measured 3-seed noise floor. Custom YOLO26s runs at **295 FPS** on an RTX 4090. The alarm pipeline is evaluated on **13 public clips** (i-LIDS AVSS 2007 and all of ABODA), judged by inspection of the original videos, with every failure reported per clip together with its cause; on the five clips of Figures 10–15 the custom YOLOv12s detects all five abandonments and names the right owner in each. And a finding worth knowing: **none of the mechanisms gives a clearly resolved gain on the other detector**.
+> **Result:** small-object mAP@50 **+3.44%** (YOLO26s) and **+2.85%** (YOLOv12s) — **9.5 and 11.0 standard errors** above a measured 3-seed noise floor. Custom YOLO26s runs at **295 FPS** on an RTX 4090. The alarm pipeline is evaluated on **14 public clips** (all three i-LIDS AVSS 2007 clips and all eleven ABODA videos), judged by inspection of the original videos: with the custom YOLOv12s it detects **11 of 12 abandonments** with one false alarm and names the right owner in 10 of the 11, and every failure is reported per clip together with its cause. And a finding worth knowing: **none of the mechanisms gives a clearly resolved gain on the other detector**.
 
 > 📐 **Reading the numbers.** All metrics are percentages on the test split. **Δ columns are relative gains** over the baseline (e.g. 77.26 → 79.91 is **+3.44%**). Noise-floor quantities (σ, SE) are in **percentage points**: the same gain is +2.65 pp, i.e. 9.5 × SE = 0.28 pp.
 
@@ -114,8 +114,8 @@
 </td>
 <td align="center">
 
-**13**
-<br><sub>public clips, event-level evaluation</sub>
+**11 / 12**
+<br><sub>abandonments detected · 14 public clips</sub>
 
 </td>
 <td align="center">
@@ -241,9 +241,9 @@ and attacks that first stage directly.
 1. 📦 **LuggageDataset v6i** — 12,184 images and 57,814 boxes of `backpack`, `bag` and `trolley` from fixed or quasi-static cameras in transport hubs and public spaces; about **21× the luggage annotations** of the largest annotated in-domain alternative; raw frames only, with no pre-generated augmented copies.
 2. 🧬 **A leakage-free split** — near-duplicate frames clustered by perceptual hash before splitting, whole clusters assigned to one subset, audited: **zero near-duplicate pairs** between train, validation and test. The split is not camera-disjoint (the same fixed camera can appear at other moments in another subset). Both the split and the audit are released as scripts.
 3. 🧠 **Small-object-aware detectors** — loss/assignment and architecture changes for **YOLOv12s** and **YOLO26s**, with every added refinement block initialized as an identity mapping, so all pretrained weights load unchanged.
-4. 📏 **A measured noise floor** — every reported configuration trained with **3 seeds**; every gain stated in standard-error units; selection bias quantified and single-draw maxima never reported.
+4. 📏 **A measured noise floor** — every reported configuration trained **three times**; every gain stated in standard-error units; selection bias measured by re-running the four best configurations of an exploratory round, and single-draw maxima never reported.
 5. 🔁 **A transfer study** — every mechanism tested on *both* detectors; none gives a clearly resolved gain on the other one, each failure is traced to a detail the training configuration hides, and the two central explanations are tested directly.
-6. 🚨 **An owner-aware alarm pipeline** — the owner is a *person*, not a track number; evaluated on 13 clips of i-LIDS AVSS 2007 and ABODA, judged by inspection of the original videos, with every failure reported per clip together with its cause.
+6. 🚨 **An owner-aware alarm pipeline** — the owner is a *person*, not a track number; evaluated on 14 clips (all three i-LIDS AVSS 2007 clips and all eleven ABODA videos), judged by inspection of the original videos, with every failure reported per clip together with its cause.
 7. 🔓 **A complete release** — the six trained checkpoints, the final and the tried architecture configs, the patched code at pinned upstream commits, runnable scripts for the full hyperparameter grids, and the complete unattended-luggage pipeline.
 
 ### 🔖 Classes
@@ -391,7 +391,7 @@ The threshold of 5 bits is small enough to keep visually distinct scenes apart a
 
 **One documented drift:** the validation split contains systematically smaller boxes (35×49 px mean vs 40×56 px on test, ~23% smaller in area) and fewer large objects (21.6% vs 24.1%). All large-object results are therefore reported on **test only**.
 
-**Annotation quality, licensing and privacy.** All luggage boxes were drawn manually by the first author and then double-checked by both authors, image by image, for missing boxes, box placement and class labels; disagreements were resolved jointly. Because the review was joint rather than two independent passes, inter-annotator agreement was not measured as a statistic. Automated validation finds no out-of-range coordinates and no missing label files. The frames come from publicly available YouTube videos and are redistributed through Roboflow for non-commercial research only; any image is removed on request. Only luggage is annotated: persons are not labelled, identified or analysed, and no attribute such as age, gender or ethnicity is inferred.
+**Annotation quality, licensing and privacy.** All luggage boxes were drawn manually by the first author, who then reviewed every image a second time for missing boxes, box placement and class labels; the second author audited a random sample of the images in the same way, and disagreements were resolved jointly. Because the second check was a sample audit rather than an independent second annotation pass, inter-annotator agreement was not measured as a statistic. Automated validation finds no out-of-range coordinates and no missing label files. The dataset is published on Roboflow under the **CC BY 4.0** licence, which covers the annotations; the images are frames of publicly available third-party YouTube videos whose copyright remains with their owners, redistributed for research purposes, and any image is removed on request. Only luggage is annotated: persons are not labelled, identified or analysed, and no attribute such as age, gender or ethnicity is inferred.
 
 ### 2.4 Comparison with existing benchmarks
 
@@ -538,7 +538,7 @@ with the scope branch zero-initialized and the offsets near zero, so upsampling 
 
 ### 3.7 Hyperparameter search
 
-Every candidate value was trained once during the exploratory phase and ranked by **small-object mAP@50 on the validation split** (the test split is never used to choose a setting). The last column gives the runner-up on validation and its gap Δ in points; **\*** marks Δ < 0.61, the single-run noise, i.e. a statistical tie.
+Every candidate value was trained once during the exploratory phase. In the first version of the study the candidates were ranked by small-object mAP@50 on the test split; for the revision the ranking was **repeated on the validation split** with the same criterion (paper Appendix A.4, Table A2), and the validation split selects the value used in the paper for **every** parameter. The last column gives the runner-up on validation and its gap Δ in points; **\*** marks Δ < 0.61, the single-run noise, i.e. a statistical tie.
 
 | Parameter | Interval | Values trained | Selected | 2nd best on val (Δ) |
 |---|---|---:|---|---|
@@ -562,7 +562,7 @@ Every candidate value was trained once during the exploratory phase and ranked b
 
 - For **ten of the thirteen** parameters the runner-up is within single-run noise: these optima are flat, not sharply defined.
 - The β surface is flat over [0, 3]: the gain for β = 1 should be read as "any value well below the default 6" rather than a tuned optimum.
-- **Validation vs test** (paper Appendix A.4, Table A2). In every search the value selected on validation is also the best on test or within single-run noise of it; where test ranks a runner-up marginally higher (α<sub>s</sub> = 0.9 and ρ = 2.5 on YOLOv12s, by 0.28 and 0.29 points) the difference is below the 0.61-point threshold. Exploratory single-run scores only rank candidates within one search and are not comparable with the three-seed means of §5.
+- **Validation vs test** (paper Appendix A.4, Table A2). In every search the value selected on validation is also the best on test or within single-run noise of it; where test ranks a neighbouring value marginally higher (α<sub>s</sub> = 0.9 and ρ = 2.5 on YOLOv12s, by 0.28 and 0.29 points) the difference is below the 0.61-point threshold; the values used, 0.7 and 2.0, had been carried over from the search on the previous version of the dataset. Within each run the saved checkpoint is the one with the best validation fitness — the same rule for every candidate, which does not compare candidates with each other. Exploratory single-run scores only rank candidates within one search and are not comparable with the three-seed means of §5.
 
 The loss grids and the architecture sweeps are provided as runnable scripts, and [`train/select_hyperparams.py`](train/select_hyperparams.py) performs the validation-split selection — see [§12.3](#123-sweeps).
 
@@ -611,13 +611,13 @@ Three noise quantities are used, for three different comparisons (all in points 
 
 | Quantity | Value | Used for |
 |---|---|---|
-| σ pooled over 13 groups of repeated exploratory runs (df = 12) | **0.43** → single run vs single run: SE = σ√2 = **0.61** | the single-run comparisons (search, transfer) |
+| σ pooled over nine groups of repeated YOLO26s exploratory runs (three of three runs, six of two; df = 12) | **0.43** → single run vs single run: SE = σ√2 = **0.61** | the single-run comparisons (search, transfer) |
 | σ pooled over the three seeds of the four reported configurations (df = 8) | **0.34** (YOLO26s) · **0.25** (YOLOv12s) → three-seed means: SE = σ√(2/3) = **0.28** · **0.20** | Tables of §5 |
 | test-set sampling: 2,000 bootstrap replicates of the test clusters (whole clusters drawn together) | see the paper, §5.1.2 | headline gains |
 
 A difference above **2 SE** (0.56 / 0.40 points) is called *resolved*, between 2 and 3 SE *suggestive*, above 3 SE an *effect*. Applied to several metrics without multiple-comparison correction, the 2 SE rule is a **screening criterion, not a formal significance test**; the headline gains (9.5 and 11.0 SE) are far above any of these thresholds, and their bootstrap intervals over the test clusters exclude zero.
 
-**Selection bias.** Re-running a configuration that had won an exploratory round regressed by **−0.55 points** on average across seven repeats, and no repeat exceeded its original draw. Single-draw maxima are therefore never reported as results.
+**Selection bias.** Re-running a configuration that had won an exploratory round regressed by **−0.55 points** on average across four repeats, and no repeat exceeded its original draw. Single-draw maxima are therefore never reported as results.
 
 ---
 
@@ -642,6 +642,14 @@ A difference above **2 SE** (0.56 / 0.40 points) is called *resolved*, between 2
 - **YOLOv12s:** the combined configuration is best on the primary metric. The curriculum loss **on its own is a null result** (+0.28 points against a 0.40-point threshold), yet on top of the architecture it adds **+1.08 points** (78.79 → 79.87, 5.4 SE): it helps only together with the stride-4 level, which raises a small object's candidate pool from 12.9 to ~52 and gives the weighting something to redistribute (a hypothesis consistent with §3.5, not a tested result).
 - **YOLO26s:** adding β = 1 to the architecture is **null on small-object mAP@50** (79.91 vs 79.83) and mixed elsewhere — it raises overall mAP@50 (+0.64) and precision (+0.74), while the architecture alone is equal or better on mAP@50-95, recall, the small-object recall ceiling and large objects. **The architecture alone is an equally valid recommendation for YOLO26s**; the choice depends on whether overall precision or localization quality matters more.
 - The mAP@50-95 change of the loss axis on its own (−0.19 points on YOLO26s, −0.20 on YOLOv12s) is below the noise floor and should not be read as a trade-off.
+- **The same picture on the validation split** (paper Table A3, the same three runs, no retraining): the custom configurations gain **2.49 points** (YOLO26s) and **2.13 points** (YOLOv12s) over their baselines, against 2.65 and 2.22 on test; the four configurations keep the same order, the loss alone stays null on YOLOv12s (+0.29) and the combination stays tied with the architecture alone on YOLO26s (79.20 vs 79.12).
+
+  | Small-object mAP@50 | Base | Loss | Arch | A+L |
+  |---|---:|---:|---:|---:|
+  | YOLOv12s, validation | 77.02 ±0.19 | 77.31 ±0.24 | 78.10 ±0.22 | 79.15 ±0.27 |
+  | YOLOv12s, test | 77.65 ±0.15 | 77.93 ±0.26 | 78.79 ±0.27 | 79.87 ±0.29 |
+  | YOLO26s, validation | 76.71 ±0.25 | 77.98 ±0.41 | 79.12 ±0.19 | 79.20 ±0.36 |
+  | YOLO26s, test | 77.26 ±0.23 | 78.61 ±0.46 | 79.83 ±0.16 | 79.91 ±0.42 |
 - **Which component carries the gain** (paper Appendix A.5, three seeds per variant): on YOLOv12s the stride-4 level is the largest single contributor, and of the refinement blocks only the snake convolution is resolved on its own; on YOLO26s most of the gain appears when the stride-4 level is combined with content-aware upsampling, and the level reallocation adds a further, smaller step at lower cost.
 - **Against simpler alternatives** (paper Appendix A.6): higher input resolution (960 px) is the strongest one. On YOLO26s the proposed configuration matches the 960-px baseline on small objects at about half its computation; on YOLOv12s the 960-px baseline is both more accurate and faster than the proposed 640-px configuration, so a larger input is the better option there when the input size can be changed. At 960 px the modifications still add about one point. Tiled inference (SAHI), the medium model variants and two other detector families (YOLO11s, RT-DETR-L) all gain less on small objects.
 
@@ -818,42 +826,81 @@ All thresholds were set on the development clip (AVSS 2007 medium). The PETS 200
 
 ### 6.4 Evaluation on AVSS 2007 and ABODA
 
-**Thirteen clips** — the i-LIDS AVSS 2007 *medium* and *easy* clips (a metro platform) and **all eleven ABODA videos**, which cover indoor and outdoor scenes, night-time footage, abrupt lighting changes, classrooms and a crowded station hall, and include two clips without any abandonment. Parameters were set by inspecting failures on the crowded medium clip (**development sequence**); all other clips are **held out** and were run unchanged. Each clip was processed with four luggage detectors — YOLOv12s and YOLO26s, official and custom — with persons from the official model of the same family.
+**Fourteen clips** — all three i-LIDS AVSS 2007 clips (*easy*, *medium* and *hard*, on a metro platform) and **all eleven ABODA videos**, which cover crowded platforms, indoor and outdoor scenes, night-time footage, abrupt lighting changes, classrooms and a crowded station hall, and include two clips without any abandonment. Parameters were set by inspecting failures on the crowded medium clip (**development sequence**); all other clips are **held out** and were run unchanged. Each clip was processed with four luggage detectors — YOLOv12s and YOLO26s, official and custom — with persons from the official model of the same family.
 
-**How outcomes are judged.** The clips carry **no frame-level annotations**. For every clip the abandonment (if any), the abandoned object, its owner and the instant the owner leaves were determined by **inspecting the original video, independently of any detector output**. An alarm counts as correct when it is raised on the abandoned object, the owner is correct when the elected person is the one seen bringing the bag, and an alarm on any other object is a false alarm. With so few events and no frame-level ground truth, the results are an event-level check of how detection quality propagates to alarms, not a benchmark. The paper reports the outcome per clip with the cause of every failure (Table 10), the detection shares per clip (Table 11), and event-level precision, recall, owner accuracy and alarm-time error under our rule and under the PETS 2006 rule (Appendix A.8, Table A6).
+**How outcomes are judged.** The clips carry **no frame-level annotations**. For every clip the abandonment (if any), the abandoned object, its owner and the instant the owner leaves were determined by **inspecting the original video, independently of any detector output**. An alarm counts as correct when it is raised on the abandoned object, the owner is correct when the elected person is the one seen bringing the bag, and an alarm on any other object is a false alarm. With so few events and no frame-level ground truth, the results are an event-level check of how detection quality propagates to alarms, not a benchmark.
 
-<!-- TODO: add the 13-clip outcome table (paper Table 10) and the event-level rates (Table A6) here once the final 13-clip runs are in. -->
+**Outcome per clip** (paper Table 10). ✓ = alarm on the abandoned bag naming the person who brought it; a bare time = right bag, wrong owner; *no alarm* = event missed (in every such case the detector never found the standing bag); on the two clips without abandonment ✓ means no alarm was raised.
 
-**The five clips of Figures 10–15** (AVSS medium and easy, ABODA video1, video9, video10) were also analysed frame by frame (✓ = alarm on the abandoned bag naming the right owner; a bare time = right bag, wrong owner):
+| Clip | Condition | YOLOv12s official | **YOLOv12s custom** | YOLO26s official | YOLO26s custom |
+|---|---|:---:|:---:|:---:|:---:|
+| AVSS medium (dev.) | indoor, crowded platform | ✓ 31.9 s | ✓ **31.4 s** | 35.4 s, wrong owner | 36.5 s, wrong owner |
+| AVSS easy | indoor platform | ✓ 29.9 s | ✓ 29.9 s | ✓ 29.9 s | ✓ 29.9 s |
+| AVSS hard | crowded platform, distant trolley | no alarm ᵃ | ✓ **44.6 s** | no alarm ᵃ | no alarm ᵃ |
+| ABODA video1 | indoor corridor, two people | 29.8 s, wrong owner | ✓ **30.1 s** | 32.0 s, wrong owner | ✓ 29.8 s |
+| ABODA video2 | outdoor street | ✓ 24.1 s | ✓ 23.9 s | ✓ 24.3 s | ✓ 24.0 s |
+| ABODA video3 | outdoor sidewalk | ✓ 21.3 s | ✓ 21.2 s | no alarm ᵃ | ✓ 21.4 s |
+| ABODA video4 | outdoor, small far bag | no alarm ᵃ | ✓ **19.6 s** | no alarm ᵃ | no alarm ᵃ |
+| ABODA video5 | night | no alarm ᵇ | no alarm ᵇ | no alarm ᵇ | no alarm ᵇ |
+| ABODA video6 | lighting change | ✓ 38.7 s | ✓ 38.5 s | ✓ 39.0 s | ✓ 38.8 s + false alarm ᶜ |
+| ABODA video7 | companion walks with owner | 27.4 s, wrong owner ᵈ | 27.2 s, wrong owner ᵈ | 27.9 s, wrong owner ᵈ | 27.6 s, wrong owner ᵈ |
+| ABODA video8 | no abandonment; owner behind a pillar | ✓ | false alarm ᵉ | ✓ | ✓ |
+| ABODA video9 | classroom, bag on a table | ✓ 54.5 s | ✓ 54.5 s | no alarm | no alarm |
+| ABODA video10 | classroom | ✓ 32.9 s | ✓ 32.9 s | ✓ 32.6 s | ✓ 32.6 s |
+| ABODA video11 | no abandonment; crowded station hall | false alarm ᶠ | ✓ | false alarm ᶠ | ✓ |
+| **Alarms on the bag** | | 9/12 | **11/12** | 7/12 | 8/12 |
+| **Owner also correct** | | 7/9 | **10/11** | 4/7 | 6/8 |
+| **False alarms** | | 1 | 1 | 1 | 1 |
+| **Silent without abandonment** | | 1/2 | 1/2 | 1/2 | 2/2 |
 
-| Clip | YOLOv12s official | **YOLOv12s custom** | YOLO26s official | YOLO26s custom |
-|---|:---:|:---:|:---:|:---:|
-| AVSS medium (dev.) | ✓ 31.9 s | ✓ **31.4 s** | 35.4 s, wrong owner | 36.5 s, wrong owner |
-| AVSS easy | ✓ 29.9 s | ✓ 29.9 s | ✓ 29.9 s | ✓ 29.9 s |
-| ABODA video1 | 29.8 s, wrong owner | ✓ **30.1 s** | 32.0 s, wrong owner | ✓ 29.8 s |
-| ABODA video9 | ✓ 54.5 s | ✓ 54.5 s | no alarm (bag not detected) | no alarm (bag not detected) |
-| ABODA video10 | ✓ 32.9 s | ✓ 32.9 s | ✓ 32.6 s | ✓ 32.6 s |
-| **Alarms on the bag** | 5/5 | **5/5** | 4/5 | 4/5 |
-| **Owner also correct** | 4/5 | **5/5** | 2/4 | 3/4 |
-| **False alarms** | 0 | **0** | 0 | 0 |
+<sub>ᵃ small or distant bag never detected while unattended · ᵇ bag not detected at night · ᶜ alarm on a shadow after the light switch · ᵈ the companion walking beside the owner is elected · ᵉ the owner sits hidden behind a pillar for more than 4 s · ᶠ alarm on luggage of a waiting passenger.</sub>
 
-**Share of frames (%) in which each detector found the abandoned bag while carried / the bag while unattended / its owner** (five figure clips; owners come from the person model, shared by the official and custom member of a family; reference positions from the YOLOv12s custom run):
+**Event-level rates** (paper Appendix A.8, Table A7; 12 abandonment events, 2 clips without). An alarm is a true positive when it is raised on the abandoned object within [−5, +15] s of the reference alarm time of the rule (departure instant plus dwell time); any other alarm is a false positive, an abandonment without such an alarm a false negative. *Owner* is the share of true positives with the correct owner; *time error* the mean absolute difference from the reference alarm time over true positives. For the PETS rule only the distance and dwell thresholds change (3 m = 1.76 *h*, 30 s).
+
+| Rule | Luggage detector | TP | FP | FN | P | R | Owner | Time error (s) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Ours (2.5 *h*, 10 s) | YOLOv12s official | 9 | 1 | 3 | 0.90 | 0.75 | 0.78 | 1.9 |
+| | **YOLOv12s custom** | **11** | 1 | **1** | **0.92** | **0.92** | **0.91** | **1.5** |
+| | YOLO26s official | 7 | 1 | 5 | 0.88 | 0.58 | 0.57 | 2.3 |
+| | YOLO26s custom | 8 | 1 | 4 | 0.89 | 0.67 | 0.75 | 2.0 |
+| PETS 2006 (3 m, 30 s) | YOLOv12s official | 8 | 0 | 4 | 1.00 | 0.67 | 0.75 | 2.6 |
+| | **YOLOv12s custom** | **11** | 1 | **1** | 0.92 | **0.92** | **0.91** | **1.9** |
+| | YOLO26s official | 6 | 0 | 6 | 1.00 | 0.50 | 0.50 | 3.1 |
+| | YOLO26s custom | 7 | 0 | 5 | 1.00 | 0.58 | 0.71 | 2.7 |
+
+With the custom YOLOv12s the pipeline detects **11 of the 12 abandonments** (10 of 11 on the 13 held-out clips) with one false alarm, and names the correct owner in all but one detected event; for this detector the two rules give the same outcome. With the longer dwell of the PETS rule the other three detectors lose their false alarm but miss one further event each, where the luggage is occluded or removed before 30 s. The ranking of the detectors follows their detection quality: those that find small, standing luggage more reliably miss fewer events, those that track the carried bag more reliably elect the right owner more often. The numbers are small and carry wide uncertainty.
+
+**Why runs fail.** Most missed events are small or distant standing bags (AVSS hard, ABODA video3, video4 and video9) and the night-time clip (video5), where the detector never finds the standing luggage. The association logic causes the wrong owners of ABODA video7 for all four detectors and of video1 for the two official detectors, when a companion walks beside the owner; the wrong owners of the YOLO26s detectors on AVSS medium follow from the late detection of the trolley. The false alarms have three causes: a shadow after the light switch (video6), luggage of a waiting passenger in the crowded hall (video11) and, for the custom YOLOv12s, an owner sitting hidden behind a pillar for more than 4 s (video8). On the AVSS hard clip the distant trolley is found while it stands unattended only by the custom YOLOv12s (in 52% of those frames), which raises the only alarm on that clip.
+
+**Share of frames (%) in which each detector found the abandoned bag while carried / the bag while unattended / its owner** (paper Table 11; owners come from the person model, shared by the official and custom member of a family; reference positions from the YOLOv12s custom run; – = no unattended phase):
 
 | Clip | YOLOv12s official | **YOLOv12s custom** | YOLO26s official | YOLO26s custom |
 |---|:---:|:---:|:---:|:---:|
 | AVSS medium | 58 / 81 / 100 | **79 / 94 / 100** | 54 / 60 / 72 | 52 / 56 / 72 |
 | AVSS easy | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 100 / 100 |
+| AVSS hard | 31 / 0 / 88 | **47 / 52 / 88** | 22 / 0 / 70 | 26 / 0 / 70 |
 | ABODA video1 | 71 / 100 / 100 | **95 / 99 / 100** | 48 / 100 / 99 | 66 / 100 / 99 |
+| ABODA video2 | 76 / 92 / 99 | 88 / 96 / 99 | 61 / 83 / 97 | 70 / 88 / 97 |
+| ABODA video3 | 69 / 71 / 100 | 84 / 87 / 100 | 41 / 0 / 98 | 57 / 64 / 98 |
+| ABODA video4 | 52 / 0 / 100 | **73 / 58 / 100** | 33 / 0 / 99 | 45 / 0 / 99 |
+| ABODA video5 | 21 / 0 / 81 | 34 / 0 / 81 | 12 / 0 / 74 | 18 / 0 / 74 |
+| ABODA video6 | 64 / 77 / 92 | 80 / 85 / 92 | 55 / 72 / 88 | 63 / 79 / 88 |
+| ABODA video7 | 58 / 95 / 97 | 72 / 97 / 97 | 44 / 90 / 95 | 53 / 93 / 95 |
+| ABODA video8 | 67 / – / 89 | 81 / – / 89 | 59 / – / 86 | 66 / – / 86 |
 | ABODA video9 | 74 / 100 / 100 | **91 / 100 / 100** | 35 / 0 / 97 | 38 / 0 / 97 |
 | ABODA video10 | 81 / 100 / 100 | 88 / 100 / 100 | 82 / 100 / 96 | 83 / 100 / 96 |
-| **Five clips** | 77 / 95 / 100 | **91 / 98 / 100** | 62 / 64 / 93 | 66 / 63 / 93 |
+| ABODA video11 | 49 / – / 83 | 63 / – / 83 | 38 / – / 79 | 46 / – / 79 |
+| **Five figure clips** | 77 / 95 / 100 | **91 / 98 / 100** | 62 / 64 / 93 | 66 / 63 / 93 |
+| **All 14 clips** | 66 / 78 / 95 | **80 / 86 / 94** | 51 / 59 / 89 | 59 / 65 / 89 |
+
+<sub>The five figure clips (AVSS medium and easy, ABODA video1, video9, video10; Figures 10–15) pool 3,108 carried, 4,475 unattended and 2,349 owner frames.</sub>
 
 <p align="center">
   <img src="docs/figures/fig16_abandoned_bag_detection_share.png" width="860" alt="Share of frames with the abandoned bag detected" />
   <br/><sub><b>Figure 16.</b> Share of frames in which each detector found the abandoned bag, (a) while carried by its owner and (b) while it stands unattended (✗ = no alarm). Panel (b) decides whether the alarm fires at all; panel (a) decides whether the owner named with it is the right person.</sub>
 </p>
 
-On these five clips no run raised a false alarm and every alarm that fired was on the abandoned object — on so few clips an anecdote, not a rate; over all 13 clips the paper records isolated false alarms and missed events, each with its cause. With the custom YOLOv12s the pipeline detects **all five abandonments and names the right owner in each**; on the held-out clips the alarm fires 10 s after the owner was watched leaving (AVSS) or 14 s after he left the field of view (ABODA: 4 s grace + 10 s dwell). Three conclusions follow:
+On these five clips no run raised a false alarm and every alarm that fired was on the abandoned object — on so few clips an anecdote, not a rate; over all 14 clips the table above records isolated false alarms and missed events, each with its cause. With the custom YOLOv12s the pipeline detects **all five abandonments and names the right owner in each**; on the held-out clips the alarm fires 10 s after the owner was watched leaving (AVSS) or 14 s after he left the field of view (ABODA: 4 s grace + 10 s dwell). Three conclusions follow:
 
 1. **Whether the alarm fires is decided by detecting the standing bag.** Every run that found it in more than half of the unattended frames raised the alarm. Both YOLO26s detectors never find the bag on the table in ABODA video9 and miss the event entirely.
 2. **Whether the right owner is named is decided by detecting the bag while it is carried.** The official YOLOv12s and both YOLO26s detectors find the carried bag in 62–77% of frames against **91%** for the custom YOLOv12s, which thins the carrying evidence: in video1 two of them elected the companion walking beside the owner.
@@ -861,7 +908,7 @@ On these five clips no run raised a false alarm and every alarm that fired was o
 
 Each rule of the pipeline was added because the previous one exposed the next error. With all of them, the development-clip alarm fires at **31.4 s on the correct owner**, against 35.2 s on a drifting identity for a color-histogram re-ID baseline (the same pipeline with OSNet replaced by the color histogram of §6.1).
 
-**Our tracker vs ByteTrack and SORT.** No prior system was run on the same clips, so the comparison above is between detectors within one pipeline. To compare the identity-keeping stage with standard trackers, the complete pipeline was also run with **ByteTrack** and with **SORT** in its place (`--tracker bytetrack` / `--tracker sort`), keeping the detector, the ownership rules and the alarm logic unchanged, on the evaluation clips and the AVSS 2007 hard clip. Our tracker creates about **three times fewer** person and luggage identities than either standard tracker, and the gap grows with the density of the scene, because the standard trackers start a new number after most occlusions whereas the pipeline recovers the identity. On the simple clips the three trackers raise the same alarms at practically the same time, so there the outcome is decided by the detector; the alarms differ only on the crowded clips. BoT-SORT was not run separately: it adds camera-motion compensation, which fixed cameras do not need, and an appearance model, which the pipeline already has through OSNet.
+**Our tracker vs ByteTrack and SORT.** No prior system was run on the same clips, so the comparison above is between detectors within one pipeline. To compare the identity-keeping stage with standard trackers, the complete pipeline was also run with **ByteTrack** and with **SORT** in its place (`--tracker bytetrack` / `--tracker sort`), keeping the detector, the ownership rules and the alarm logic unchanged, on the 14 clips. Our tracker creates about **three times fewer** person and luggage identities than either standard tracker, and the gap grows with the density of the scene, because the standard trackers start a new number after most occlusions whereas the pipeline recovers the identity. On the simple clips the three trackers raise the same alarms at practically the same time, so there the outcome is decided by the detector; the alarms differ only on the crowded clips. BoT-SORT was not run separately: it adds camera-motion compensation, which fixed cameras do not need, and an appearance model, which the pipeline already has through OSNet.
 
 ### 6.5 Clip gallery
 
@@ -889,10 +936,10 @@ Every figure shows the same frames processed by all four runs — top: YOLOv12s 
 </details>
 
 <details>
-<summary><b>ABODA video9 — the single missed event</b></summary>
+<summary><b>ABODA video9 — the only missed event among the five figure clips</b></summary>
 <p align="center"><img src="docs/figures/fig13_aboda_video9.png" width="680" alt="ABODA video9" /></p>
 
-(a) 33.7 s: all four runs detect the bag while its owner carries it to the table. (b) 54.7 s: both YOLOv12s runs raise the alarm; neither YOLO26s run detects the bag once it stands still on the table ("no luggage in view"), so no alarm is possible. This is a detection failure, not a logic failure.
+(a) 33.7 s: all four runs detect the bag while its owner carries it to the table. (b) 54.7 s: both YOLOv12s runs raise the alarm; neither YOLO26s run detects the bag once it stands still on the table ("no luggage in view"), so no alarm is possible. This is the only missed event among the five figure clips, and a detection failure, not a logic failure.
 </details>
 
 <details>
@@ -917,7 +964,7 @@ The YOLOv12s detectors find 7 and 6 bags, the YOLO26s detectors 5 each, and the 
 2. **The two axes behave differently** — the architecture improves both detection and localization and carries most of the gain (mainly the stride-4 level, strengthened by content-aware upsampling); the loss change helps YOLO26s on its own but YOLOv12s only on top of the stride-4 level. The combination is best on YOLOv12s and tied with the architecture alone on YOLO26s.
 3. **Mechanisms do not transfer between detectors** — none of the four cross-detector transfers gives a resolved gain on the primary metric, and the two central explanations hold under direct tests. The problem diagnosis was right (small objects *are* under-weighted, IoU *is* noisier at small scales, the coarsest level *does* receive few positives); the mechanism was wrong about the *detector*, because each intervention depends on a detail the configuration surface hides — the presence of a DFL, the presence of NMS, the topology of the branch it deepens.
 4. **Custom YOLO26s is the best accuracy–speed trade-off** — the same small-object accuracy as custom YOLOv12s at ~2.5× the frame rate, with 27.7% fewer parameters, and at 640 px it matches a 960-px baseline at about half the computation. For YOLOv12s, a larger input is the stronger simple alternative.
-5. **Detection is the bottleneck of event-level systems** — on the evaluation clips most failures trace back to missed luggage detections rather than to the association logic; the small-object gains are exactly what the pipeline consumes.
+5. **Detection is the bottleneck of event-level systems** — across the four detectors, most missed events on the 14 clips trace back to missed luggage detections rather than to the association logic; the small-object gains are exactly what the pipeline consumes.
 6. **Leakage control and seeded evaluation change the picture** — without them, neither the gains nor the transfer failures could be told apart from noise and memorization.
 
 ---
@@ -929,9 +976,9 @@ The YOLOv12s detectors find 7 and 6 bags, the YOLO26s detectors 5 each, and the 
 - The DFL-range explanation for the YOLOv12s large-object loss is consistent with the data but untested.
 - All detection results are on a single dataset; the trade-off between small-object precision and recall ceiling may be a property of bird's-eye luggage imagery rather than of small objects in general.
 - The split removes near-duplicate frames but is **not camera-disjoint** (§2.3): the metrics measure generalization to unseen moments of the monitored scenes, not to unseen cameras.
-- Inter-annotator agreement was not measured: the annotations were checked jointly by both authors, not in two independent passes.
+- Inter-annotator agreement was not measured: every image was reviewed a second time by the first author and a random sample audited by the second, but there was no independent second annotation pass.
 - The comparison with simpler alternatives covers higher input resolution, tiled inference, larger models and two other detector families, but not published small-object losses and heads (NWD-type losses, existing P2-head YOLO variants, SAO-YOLO), whose code or settings could not be reproduced under our protocol.
-- The event-level evaluation, although extended to 13 clips, is judged by inspection of the original videos rather than against frame-level ground truth and remains small: its rates carry wide uncertainty, the pipeline parameters were tuned on a single crowded clip, and night-time and abrupt lighting changes are represented by few clips. The detection shares use reference positions from the YOLOv12s custom run, which favours that detector. A larger video benchmark annotated at frame level is needed to turn these outcomes into rates with error bars.
+- The event-level evaluation, although extended to 14 clips, is judged by inspection of the original videos rather than against frame-level ground truth and remains small: its rates carry wide uncertainty, the pipeline parameters were tuned on a single crowded clip, and night-time and abrupt lighting changes are represented by few clips. The detection shares use reference positions from the YOLOv12s custom run, which favours that detector. A larger video benchmark annotated at frame level is needed to turn these outcomes into rates with error bars.
 
 ---
 
@@ -1130,14 +1177,14 @@ The custom YOLO26s is the recommended detector for deployment: the same small-ob
 
 ### 12.6 Unattended-luggage pipeline
 
-The full event-level system of Section 6 — luggage + person detection, tracking, OSNet re-identification, ownership and alarms — is in [`pipeline/`](pipeline) ([details](pipeline/README.md)). Put the clips in `videos/` (ABODA `video1.avi` … `video11.avi` from [github.com/kevinlin311tw/ABODA](https://github.com/kevinlin311tw/ABODA); the AVSS 2007 clips `AVSS07_medium.mpg`, `AVSS07_easy.mpg` and, for the tracker comparison, `AVSS07_hard.mpg` are distributed separately), then from the repository root:
+The full event-level system of Section 6 — luggage + person detection, tracking, OSNet re-identification, ownership and alarms — is in [`pipeline/`](pipeline) ([details](pipeline/README.md)). Put the clips in `videos/` (ABODA `video1.avi` … `video11.avi` from [github.com/kevinlin311tw/ABODA](https://github.com/kevinlin311tw/ABODA); the AVSS 2007 clips `AVSS07_medium.mpg`, `AVSS07_easy.mpg` and `AVSS07_hard.mpg` are distributed separately), then from the repository root:
 
 ```bash
 pip install scipy opencv-python gdown          # gdown fetches the OSNet weights once
 
 # Environment A
 python pipeline/unattended_luggage.py --model yolov12-custom videos/video1.avi
-python pipeline/unattended_luggage.py --all --models yolov12-official,yolov12-custom          # the 13 clips (Table 10)
+python pipeline/unattended_luggage.py --all --models yolov12-official,yolov12-custom          # the 14 clips (Table 10)
 python pipeline/unattended_luggage.py --all --five --models yolov12-official,yolov12-custom   # the 5 figure clips
 python pipeline/unattended_luggage.py --all --models yolov12-custom --rule pets               # PETS 2006 rule, 3 m / 30 s
 python pipeline/unattended_luggage.py --all --models yolov12-custom --tracker bytetrack       # tracker comparison
@@ -1172,7 +1219,7 @@ Each run writes the annotated video next to its input, and `events.json` plus a 
 <details>
 <summary><b>Which checkpoint should I use?</b></summary>
 <br>
-For a detector alone, the <b>custom YOLO26s</b> (<code>yolo26s_p234rich_beta1.pt</code>): the same small-object accuracy as the custom YOLOv12s at about 2.5× the frame rate and 27.7% fewer parameters. Inside the unattended-luggage pipeline, the <b>custom YOLOv12s</b> (<code>yolov12s_lsshift_sqrt.pt</code>) did better on the five figure clips: it found the carried bag in 91% of frames, which is what lets the pipeline name the right owner (5/5).
+For a detector alone, the <b>custom YOLO26s</b> (<code>yolo26s_p234rich_beta1.pt</code>): the same small-object accuracy as the custom YOLOv12s at about 2.5× the frame rate and 27.7% fewer parameters. Inside the unattended-luggage pipeline, the <b>custom YOLOv12s</b> (<code>yolov12s_lsshift_sqrt.pt</code>) did better in the pipeline: on the 14 clips it detected 11 of the 12 abandonments, and on the five figure clips it found the carried bag in 91% of frames, which is what lets the pipeline name the right owner.
 </details>
 
 <details>
@@ -1253,7 +1300,7 @@ Open a GitHub issue, or write to Constantin Catargiu at <a href="mailto:constant
 - [x] COCO evaluator for the per-size metrics shipped
 - [x] Inference-speed protocol stated (RTX 4090, batch 1, 640 px, FP16, median over 500 images, pre- and post-processing included)
 - [x] Leakage-free split script and the near-duplicate / leakage audit in [`dataset_tools/`](dataset_tools)
-- [x] Unattended-luggage pipeline code (tracking, re-identification, ownership, alarms) in [`pipeline/`](pipeline), with the calibrated re-ID thresholds, the 13 evaluation clips listed, the PETS 2006 rule (`--rule pets`) and SORT / ByteTrack for the tracker comparison (`--tracker`)
+- [x] Unattended-luggage pipeline code (tracking, re-identification, ownership, alarms) in [`pipeline/`](pipeline), with the calibrated re-ID thresholds, the 14 evaluation clips listed, the PETS 2006 rule (`--rule pets`) and SORT / ByteTrack for the tracker comparison (`--tracker`)
 - [ ] Frame-level ground truth for the evaluation videos — not available; outcomes were judged by inspecting the original videos (§6.4)
 
 ---
@@ -1264,7 +1311,7 @@ Open a GitHub issue, or write to Constantin Catargiu at <a href="mailto:constant
 
 **The pipeline tracks people.** Ownership relies on following individuals and re-identifying them with appearance embeddings (OSNet). Video surveillance and automated processing of personal data are regulated (e.g. GDPR in the EU); compliance — including any required impact assessment — is the deployer's responsibility.
 
-**Event-level evidence is small.** The alarm results rest on 13 public clips, one of them the development sequence, judged by inspection rather than against frame-level ground truth; they show how detection quality reaches the alarms, not a deployable rate. A larger annotated video benchmark is needed before quoting alarm accuracy.
+**Event-level evidence is small.** The alarm results rest on 14 public clips, one of them the development sequence, judged by inspection rather than against frame-level ground truth; they show how detection quality reaches the alarms, not a deployable rate. A larger annotated video benchmark is needed before quoting alarm accuracy.
 
 ---
 
@@ -1302,7 +1349,7 @@ The leakage-free splitting procedure and the curriculum area weighting build on 
 |---|---|
 | 💻 **Code** in this repository | **GNU AGPL-3.0** (see [`LICENSE`](LICENSE)) — inherited from [Ultralytics](https://github.com/ultralytics/ultralytics) and [YOLOv12](https://github.com/sunsmarterjie/yolov12), whose code is modified here |
 | 🏋️ **Trained checkpoints** | Produced with the AGPL-3.0 code above, from LuggageDataset v6i |
-| 📦 **LuggageDataset v6i** | Distributed through Roboflow under the terms stated on its [dataset page](https://universe.roboflow.com/guns-detection-cvwjs/luggagedataset-24pgo/dataset/6) |
+| 📦 **LuggageDataset v6i** | **CC BY 4.0** (annotations), distributed through Roboflow — see its [dataset page](https://universe.roboflow.com/guns-detection-cvwjs/luggagedataset-24pgo/dataset/6) |
 | 🎬 **AVSS 2007 / ABODA** | Used for the event-level evaluation only; subject to their own terms |
 
 ---

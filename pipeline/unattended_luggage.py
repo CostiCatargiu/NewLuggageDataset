@@ -153,16 +153,17 @@ RUN_ALL_ON_START = False  # the two families need different environments
 MODEL_LABEL = MODEL_PROFILES[MODEL_PROFILE]["label"]  # set again in run()
 
 # The test set: --all runs every profile on each of these, one after another.
-# The 13 clips of Table 10: i-LIDS AVSS 2007 medium (the development sequence) and easy, and
-# all eleven ABODA videos. Figures 10-15 use five of them (AVSS medium and easy, ABODA 1, 9, 10).
+# The 14 clips of Table 10: the three i-LIDS AVSS 2007 clips -- medium (the development
+# sequence), easy and hard -- and all eleven ABODA videos. Figures 10-15 use five of them
+# (AVSS medium and easy, ABODA 1, 9, 10).
 TEST_VIDEOS = [
     r"videos/AVSS07_medium.mpg",
     r"videos/AVSS07_easy.mpg",
+    r"videos/AVSS07_hard.mpg",
 ] + [rf"videos/video{i}.avi" for i in range(1, 12)]
 # The five clips of Figures 10-15 (--five).
 FIGURE_VIDEOS = [r"videos/AVSS07_medium.mpg", r"videos/AVSS07_easy.mpg",
                  r"videos/video1.avi", r"videos/video9.avi", r"videos/video10.avi"]
-# The tracker comparison of Appendix A.8 also used the AVSS 2007 hard clip (videos/AVSS07_hard.mpg).
 
 PERSON_CLASS_IDS = [0]  # COCO 'person'
 # None = keep every class the luggage model emits (correct for a custom luggage model).

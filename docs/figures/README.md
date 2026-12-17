@@ -60,37 +60,37 @@ YOLO26s confusion matrices on the test split, row-normalized, for all objects an
 
 ![Figure 10](fig10_avss2007_easy.png)
 
-AVSS 2007 easy clip, the four detectors on the same frames (top: YOLOv12s official | YOLOv12s custom; bottom: YOLO26s official | YOLO26s custom). (a) 17.0 s: the owner walks with the trolley and all four runs pair it with him. (b) 32.6 s, 13 s after he left: the same alarm, the same owner and practically the same clock in all four runs. Colours in Figures 10–15: blue, a person; yellow, the elected owner; grey, luggage whose owner is not yet elected; green, owned luggage; orange, luggage whose owner is away, with the time on the clock; red, an alarm. Labels give the track number and the detector confidence (P: person, bck: backpack, bg: bag, tr: trolley); the panel beside each frame lists the counts of persons, luggage, owned and away items and alarms, and every piece of luggage with its owner.
+AVSS 2007 easy clip, the four detectors on the same frames (top: YOLOv12s official | YOLOv12s custom; bottom: YOLO26s official | YOLO26s custom). (a) 17.0 s: the owner walks with the trolley and all four runs pair it with him. (b) 32.6 s, 13 s after he left: the same alarm, the same owner and practically the same clock in all four runs.
 
 ## Figure 11
 
 ![Figure 11](fig11_avss2007_medium.png)
 
-AVSS 2007 medium clip, layout as in Figure 10. (a) 23.6 s: the owner (P15) has walked away from the trolley. Both YOLOv12s runs have started the clock (orange, 2 s); both YOLO26s runs have given the trolley to a passenger (P9) who is out of view, so no clock runs at all. (b) 36.9 s: all four runs are in alarm on the trolley, but the YOLO26s runs name the passenger, and their clocks lag (12 s and 10 s against 16 s and 15 s) because the clock starts when that run’s elected owner is seen leaving.
+AVSS 2007 medium clip, layout as in Figure 10. (a) 23.6 s: the owner (P15) has walked away from the trolley. Both YOLOv12s runs have started the clock (orange, 2 s); both YOLO26s runs have given the trolley to a passenger (P9) who is out of view, so no clock runs at all. (b) 36.9 s: all four runs are in alarm on the trolley, but the YOLO26s runs name the passenger, and their clocks lag (12 s and 10 s against 16 s and 15 s) because the clock starts when that run’s elected owner is seen leaving.
 
 ## Figure 12
 
 ![Figure 12](fig12_aboda_video1.png)
 
-ABODA video1, layout as in Figure 10. (a) 11.6 s: two men enter together and one carries the bag. YOLOv12s official finds it at 0.44 and as a trolley; the two official runs have elected the companion (P2), the two custom runs the man actually carrying the bag (P1). (b) 33.1 s: all four raise the alarm on the right bag, two of them naming the companion.
+ABODA video1, layout as in Figure 10. (a) 11.6 s: two men enter together and one carries the bag. YOLOv12s official finds it at 0.44 and as a trolley; the two official runs have elected the companion (P2), the two custom runs the man actually carrying the bag (P1). (b) 33.1 s: all four raise the alarm on the right bag, two of them naming the companion.
 
 ## Figure 13
 
 ![Figure 13](fig13_aboda_video9.png)
 
-ABODA video9, layout as in Figure 10. (a) 33.7 s: all four runs detect the bag while its owner carries it to the table. (b) 54.7 s: both YOLOv12 runs raise the alarm; neither YOLO26s run detects the bag once it stands still on the table (“no luggage in view”), so no alarm is possible. This is the single missed event, and it is a detection failure rather than a logic failure.
+ABODA video9, layout as in Figure 10. (a) 33.7 s: all four runs detect the bag while its owner carries it to the table. (b) 54.7 s: both YOLOv12 runs raise the alarm; neither YOLO26s run detects the bag once it stands still on the table (“no luggage in view”), so no alarm is possible. This is the only missed event among the five clips of Figures 10–15, and it is a detection failure rather than a logic failure.
 
 ## Figure 14
 
 ![Figure 14](fig14_aboda_video10.png)
 
-ABODA video10, layout as in Figure 10. (a) 13.1 s: all four runs detect the backpack and its owner; YOLO26s official adds a spurious second backpack (bck3, a backpack track detected with confidence 0.16) and scores the owner at 0.48 against 0.78 for YOLOv12s. (b) 33.4 s: the same alarm, owner and clock in all four runs.
+ABODA video10, layout as in Figure 10. (a) 13.1 s: all four runs detect the backpack and its owner; YOLO26s official adds a spurious second backpack (bck3, a backpack track detected with confidence 0.16) and scores the owner at 0.48 against 0.78 for YOLOv12s. (b) 33.4 s: the same alarm, owner and clock in all four runs.
 
 ## Figure 15
 
 ![Figure 15](fig15_avss2007_medium_crowd.png)
 
-AVSS 2007 medium clip at 2.9 s, the crowd on the platform, layout as in Figure 10. The YOLOv12s detectors find 7 and 6 bags, the YOLO26s detectors 5 each, and the YOLO26s person model scores the same people lower (e.g., 0.30 against 0.70) — the mechanism behind its 72% owner-detection rate on this clip in Table 11.
+AVSS 2007 medium clip at 2.9 s, the crowd on the platform, layout as in Figure 10. The YOLOv12s detectors find 7 and 6 bags, the YOLO26s detectors 5 each, and the YOLO26s person model scores the same people lower (e.g., 0.30 against 0.70) — the mechanism behind its 72% owner-detection rate on this clip in Table 11.
 
 ## Figure 16
 
