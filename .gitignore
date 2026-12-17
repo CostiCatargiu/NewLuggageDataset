@@ -17,3 +17,6 @@ runs_pipeline/
 .~lock*
 duplicate_audit_report.json
 leakage_pairs.csv
+coco_gt_*.json
+coco_val.json
+coco_test.json

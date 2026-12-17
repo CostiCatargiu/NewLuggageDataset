@@ -35,7 +35,7 @@ import numpy as np
 # ------------------------------- configuration -------------------------------
 VIDEO_DIR = r"videos"  # where unattended_luggage.py wrote the *_output.mp4 files
 OUT_DIR = VIDEO_DIR  # grid videos are written next to the inputs
-VIDEOS = ["AVSS07_medium", "AVSS07_easy", "video1", "video9", "video10"]
+VIDEOS = ["AVSS07_medium", "AVSS07_easy", "video1", "video9", "video10"]  # the clips of Figures 10-15; add any of the 13
 # (profile name used in the file names, label drawn on the tile) in grid order:
 # top-left, top-right, bottom-left, bottom-right
 PROFILES = [("yolov12-official", "YOLOv12 official"),

@@ -47,9 +47,13 @@ the paper's custom graph, set MODEL to configs/yolo26/yolo26-p2dys-p234rich.yaml
 Usage:
   python sweep_loss_yolo26.py
 
-Results: one folder per run in PROJECT_DIR, and PROJECT_DIR_results.json with the test-split
-mAP50 / mAP50-95 of every run (written after every run). The paper selected on mAP@50 of
-small objects from the COCO evaluator, original_scripts/CocoEvalAllFolders_luggage.py.
+Results: one folder per run in PROJECT_DIR, and PROJECT_DIR_results.json with the overall
+mAP50 / mAP50-95 of every run on the validation AND the test split, and the run folder
+(written after every run, so finished runs survive a crash). Candidates are ranked on the
+VALIDATION split only: the final table is sorted by validation mAP50, and the paper's
+criterion -- small-object mAP@50 on validation (Table 6, Appendix A.4) -- is computed by
+train/select_hyperparams.py from the run folders. The test columns are for reporting only;
+never pick a setting by them.
 """
 
 import gc
@@ -158,9 +162,14 @@ def set_topk(topk):
     return cb
 
 
-def test_eval(save_dir):
+def _f(v, w):
+    """A score right-aligned in w characters, or a dash for a missing one."""
+    return f"{v:>{w}.2f}" if isinstance(v, (int, float)) else f"{'-':>{w}}"
+
+
+def split_eval(split, save_dir):
     w = Path(save_dir) / "weights" / "best.pt"
-    r = YOLO(str(w)).val(data=DATA_YAML, split="test", imgsz=IMG_SIZE, batch=BATCH, device=DEVICE,
+    r = YOLO(str(w)).val(data=DATA_YAML, split=split, imgsz=IMG_SIZE, batch=BATCH, device=DEVICE,
                          workers=WORKERS, plots=False, verbose=False)
     return round(float(r.box.map50) * 100, 2), round(float(r.box.map) * 100, 2)
 
@@ -181,7 +190,8 @@ def run_one(run):
     print(f"{'#' * 78}\n")
     start_time = time.time()
     out = {"name": run["name"], "desc": run["desc"], "params": differs(run), "status": "OK",
-           "test_mAP50": None, "test_mAP50-95": None}
+           "val_mAP50": None, "val_mAP50-95": None,
+           "test_mAP50": None, "test_mAP50-95": None, "run_dir": None}
     try:
         model = YOLO(MODEL)
         if MODEL.endswith(".yaml"):
@@ -195,7 +205,9 @@ def run_one(run):
             patience=100, close_mosaic=10, seed=SEED, deterministic=True,
             **run["params"],
         )
-        out["test_mAP50"], out["test_mAP50-95"] = test_eval(model.trainer.save_dir)
+        out["run_dir"] = str(model.trainer.save_dir)
+        out["val_mAP50"], out["val_mAP50-95"] = split_eval("val", model.trainer.save_dir)
+        out["test_mAP50"], out["test_mAP50-95"] = split_eval("test", model.trainer.save_dir)
     except Exception as e:
         out["status"] = f"FAILED: {e}"
         print(f"\n  FAILED: {run['name']} -- {e}")
@@ -234,17 +246,20 @@ def main():
         with open(out_path, "w") as f:
             json.dump(results, f, indent=2)
 
-    ok = sorted((r for r in results if r["status"] == "OK"), key=lambda r: -r["test_mAP50"])
+    ok = sorted((r for r in results if r["status"] == "OK"), key=lambda r: -(r.get("val_mAP50") or -1.0))
     print(f"\n{'=' * 78}")
-    print(f"  DONE ({(time.time() - total_start) / 3600:.2f}h this session)   test split, best 20 by mAP50")
+    print(f"  DONE ({(time.time() - total_start) / 3600:.2f}h this session)   best 20 by VALIDATION mAP50")
     print(f"{'=' * 78}")
-    print(f"  {'run':<30}{'mAP50':>8}{'mAP50-95':>10}")
+    print(f"  {'run':<30}{'val50':>8}{'val50-95':>10}{'test50':>8}{'test50-95':>10}")
     for r in ok[:20]:
-        print(f"  {r['name']:<30}{r['test_mAP50']:>8.2f}{r['test_mAP50-95']:>10.2f}")
+        print(f"  {r['name']:<30}{_f(r.get('val_mAP50'), 8)}{_f(r.get('val_mAP50-95'), 10)}"
+              f"{_f(r['test_mAP50'], 8)}{_f(r['test_mAP50-95'], 10)}")
     for r in results:
         if r["status"] != "OK":
             print(f"  {r['name']:<30}  {r['status']}")
-    print(f"\n  all results -> {out_path}\n")
+    print(f"\n  all results -> {out_path}")
+    print("  select on small-object mAP@50 (validation): python train/select_hyperparams.py "
+          f"{out_path}\n")
 
 
 if __name__ == "__main__":

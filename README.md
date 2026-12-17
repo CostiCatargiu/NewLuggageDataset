@@ -38,9 +38,9 @@
 
 > **What:** small-object-aware **YOLOv12s** and **YOLO26s** detectors for **luggage in fixed-camera surveillance** — where the mean box covers 0.53% of the frame — trained and tested on **LuggageDataset v6i** (**12,184 images / 57,814 boxes**, 3 classes) with a **leakage-free** cluster-based split, and an **owner-aware alarm pipeline** built on top.
 >
-> **How:** two axes per detector, under one rule — *at initialization the modified model reproduces the pretrained baseline exactly*. **Loss / assignment:** curriculum area weighting (YOLOv12s) and a flattened task-alignment exponent **β 6 → 1** (YOLO26s). **Architecture:** a stride-4 level **appended** with level-specific gated blocks (YOLOv12s), or **inserted** into the PAN with the stride-32 head removed and depth moved to the finest levels (YOLO26s, **−27.7% parameters**).
+> **How:** two axes per detector, under one rule — *every added refinement block starts as an identity mapping and every loss change reduces to the stock objective at its default values*, so all pretrained weights load unchanged (the stride-4 head, DySample and the removed stride-32 branch are the three structural exceptions). **Loss / assignment:** curriculum area weighting (YOLOv12s) and a flattened task-alignment exponent **β 6 → 1** (YOLO26s). **Architecture:** a stride-4 level **appended** with level-specific gated blocks (YOLOv12s), or **inserted** into the PAN with the stride-32 head removed and depth moved to the finest levels (YOLO26s, **−27.7% parameters**).
 >
-> **Result:** small-object mAP@50 **+3.44%** (YOLO26s) and **+2.85%** (YOLOv12s) — **9.5 and 11.0 standard errors** above a measured 3-seed noise floor. Custom YOLO26s runs at **295 FPS** on an RTX 4090. With the custom YOLOv12s, the pipeline detects **5/5 abandonments**, names the **right owner in 5/5**, with **0 false alarms**. And a finding worth knowing: **none of the four mechanisms transfers** to the other detector.
+> **Result:** small-object mAP@50 **+3.44%** (YOLO26s) and **+2.85%** (YOLOv12s) — **9.5 and 11.0 standard errors** above a measured 3-seed noise floor. Custom YOLO26s runs at **295 FPS** on an RTX 4090. The alarm pipeline is evaluated on **13 public clips** (i-LIDS AVSS 2007 and all of ABODA), judged by inspection of the original videos, with every failure reported per clip together with its cause; on the five clips of Figures 10–15 the custom YOLOv12s detects all five abandonments and names the right owner in each. And a finding worth knowing: **none of the mechanisms gives a clearly resolved gain on the other detector**.
 
 > 📐 **Reading the numbers.** All metrics are percentages on the test split. **Δ columns are relative gains** over the baseline (e.g. 77.26 → 79.91 is **+3.44%**). Noise-floor quantities (σ, SE) are in **percentage points**: the same gain is +2.65 pp, i.e. 9.5 × SE = 0.28 pp.
 
@@ -97,7 +97,7 @@
 <td align="center">
 
 **0**
-<br><sub>scenes shared between splits</sub>
+<br><sub>near-duplicate pairs across splits</sub>
 
 </td>
 <td align="center">
@@ -114,14 +114,14 @@
 </td>
 <td align="center">
 
-**5 / 5**
-<br><sub>abandonments, right owner</sub>
+**13**
+<br><sub>public clips, event-level evaluation</sub>
 
 </td>
 <td align="center">
 
-**0**
-<br><sub>false alarms</sub>
+**5 / 5**
+<br><sub>abandonments, right owner · figure clips</sub>
 
 </td>
 </tr>
@@ -138,7 +138,7 @@
 | [🏆 Research Highlights](#-research-highlights) | [📖 Overview & Contributions](#-overview--contributions) | [🌍 1. Motivation](#-1-motivation) |
 | [📦 2. Dataset](#-2-luggagedataset-v6i) | [🧬 2.3 Leakage-Free Split](#23-leakage-free-split) | [🧠 3. Method](#-3-method) |
 | [🧾 3.8 Final Configuration](#38-final-configuration-at-a-glance) | [📏 4. Protocol & Noise Floor](#-4-experimental-protocol) | [📊 5. Results](#-5-results) |
-| [🔁 5.5 Transfer Study](#55-cross-detector-transfer-nothing-transfers) | [⚡ 5.6 Speed](#56-inference-speed) | [🚨 6. Alarm Pipeline](#-6-unattended-luggage-pipeline) |
+| [🔁 5.5 Transfer Study](#55-cross-detector-transfer-no-resolved-gain) | [⚡ 5.6 Speed](#56-inference-speed) | [🚨 6. Alarm Pipeline](#-6-unattended-luggage-pipeline) |
 | [🎬 6.5 Clip Gallery](#65-clip-gallery) · [💻 code](#126-unattended-luggage-pipeline) | [🔑 7. Key Findings](#-7-key-findings) | [🚧 8. Limitations](#-8-limitations) |
 | [🧳 9. Released Models](#-9-released-models) | [📁 10. Repository](#-10-repository-structure) | [🔧 11. Installation](#-11-installation) |
 | [🚀 12. Usage](#-12-usage) | [❓ 13. FAQ](#-13-faq) | [✅ 14. Reproducibility](#-14-reproducibility-checklist) |
@@ -152,7 +152,7 @@
 
 </div>
 
-Both detectors are modified along **two axes** — loss/assignment and architecture — and evaluated as a **2 × 2 ablation** (Base · Loss · Arch · A+L), each configuration trained with **3 seeds**. The combined model is best on the primary metric for both detectors.
+Both detectors are modified along **two axes** — loss/assignment and architecture — and evaluated as a **2 × 2 ablation** (Base · Loss · Arch · A+L), each configuration trained with **3 seeds**. The combined model is best on the primary metric for YOLOv12s and statistically tied with the architecture alone on YOLO26s.
 
 <table>
   <tr>
@@ -219,7 +219,7 @@ Both detectors are modified along **two axes** — loss/assignment and architect
   </tr>
 </table>
 
-<sub>🏁 <b>Best trade-off: custom YOLO26s</b> — the same small-object accuracy as the custom YOLOv12s (79.91 vs 79.87 mAP@50) at ~2.5× its frame rate. <b>Best for the alarm pipeline: custom YOLOv12s</b> — it finds the carried bag in 91% of frames, which is what names the right owner.</sub>
+<sub>🏁 <b>Best trade-off: custom YOLO26s</b> — the same small-object accuracy as the custom YOLOv12s (79.91 vs 79.87 mAP@50) at ~2.5× its frame rate. <b>Best for the alarm pipeline: custom YOLOv12s</b> — on the five figure clips it finds the carried bag in 91% of frames, which is what names the right owner.</sub>
 
 </div>
 
@@ -238,12 +238,12 @@ and attacks that first stage directly.
 
 ### 🎯 Contributions
 
-1. 📦 **LuggageDataset v6i** — 12,184 images and 57,814 boxes of `backpack`, `bag` and `trolley` from fixed or quasi-static cameras in transport hubs and public spaces; about **21× the luggage annotations** of the largest annotated in-domain alternative, with no augmentation anywhere.
-2. 🧬 **A leakage-free split** — near-duplicate frames clustered by perceptual hash before splitting, whole clusters assigned to one subset, audited: **zero scenes shared** between train, validation and test. Both the split and the audit are released as scripts.
-3. 🧠 **Small-object-aware detectors** — loss/assignment and architecture changes for **YOLOv12s** and **YOLO26s**, each starting as an exact copy of its pretrained baseline.
+1. 📦 **LuggageDataset v6i** — 12,184 images and 57,814 boxes of `backpack`, `bag` and `trolley` from fixed or quasi-static cameras in transport hubs and public spaces; about **21× the luggage annotations** of the largest annotated in-domain alternative; raw frames only, with no pre-generated augmented copies.
+2. 🧬 **A leakage-free split** — near-duplicate frames clustered by perceptual hash before splitting, whole clusters assigned to one subset, audited: **zero near-duplicate pairs** between train, validation and test. The split is not camera-disjoint (the same fixed camera can appear at other moments in another subset). Both the split and the audit are released as scripts.
+3. 🧠 **Small-object-aware detectors** — loss/assignment and architecture changes for **YOLOv12s** and **YOLO26s**, with every added refinement block initialized as an identity mapping, so all pretrained weights load unchanged.
 4. 📏 **A measured noise floor** — every reported configuration trained with **3 seeds**; every gain stated in standard-error units; selection bias quantified and single-draw maxima never reported.
-5. 🔁 **A transfer study** — every mechanism tested on *both* detectors; none transfers, and each failure is traced to a detail the training configuration hides.
-6. 🚨 **An owner-aware alarm pipeline** — the owner is a *person*, not a track number; evaluated on AVSS 2007 and ABODA.
+5. 🔁 **A transfer study** — every mechanism tested on *both* detectors; none gives a clearly resolved gain on the other one, each failure is traced to a detail the training configuration hides, and the two central explanations are tested directly.
+6. 🚨 **An owner-aware alarm pipeline** — the owner is a *person*, not a track number; evaluated on 13 clips of i-LIDS AVSS 2007 and ABODA, judged by inspection of the original videos, with every failure reported per clip together with its cause.
 7. 🔓 **A complete release** — the six trained checkpoints, the final and the tried architecture configs, the patched code at pinned upstream commits, runnable scripts for the full hyperparameter grids, and the complete unattended-luggage pipeline.
 
 ### 🔖 Classes
@@ -280,7 +280,7 @@ Three obstacles have kept the detection stage from being solved:
   <tr><td>🌓 <b>Conditions</b></td><td>Elevated, oblique viewpoints · dense pedestrian traffic · bags occluded by their owners · daylit concourses to artificially lit interiors</td></tr>
   <tr><td>📐 <b>Object size</b></td><td>Mean box 39×55 px in a 640-px frame (0.53% of the image) · 35.8% of training boxes under 32 px on the longest side</td></tr>
   <tr><td>🧬 <b>Split</b></td><td>75 / 15 / 10, <b>leakage-free</b> (whole near-duplicate clusters per split, audited) — <a href="#23-leakage-free-split">details</a></td></tr>
-  <tr><td>🧰 <b>Format</b></td><td>YOLO (<code>class x_center y_center width height</code>, normalized) · no augmentation applied anywhere</td></tr>
+  <tr><td>🧰 <b>Format</b></td><td>YOLO (<code>class x_center y_center width height</code>, normalized) · raw frames, no pre-generated augmented copies</td></tr>
   <tr><td>☁️ <b>Hosting</b></td><td><a href="https://universe.roboflow.com/guns-detection-cvwjs/luggagedataset-24pgo/dataset/6"><img src="https://img.shields.io/badge/Roboflow-LuggageDataset_v6i-6706CE?style=flat-square&logo=roboflow&logoColor=white" /></a> — use <b>version 6</b>, the one in the paper</td></tr>
 </table>
 
@@ -289,7 +289,7 @@ Three obstacles have kept the detection stage from being solved:
   <br/><sub><b>Figure 1.</b> Annotated frames from LuggageDataset v6i — elevated, oblique viewpoints, dense pedestrian traffic, wide illumination range, and all three classes at very different scales in one frame.</sub>
 </p>
 
-Images come from **fixed or quasi-static surveillance cameras** in transport hubs and indoor public spaces. They capture the conditions the benchmark is built for: luggage occupying a small fraction of the frame, frequent occlusion of a bag by its own owner, illumination from daylit concourses to artificially lit interiors and screen-lit walls. **No augmentation is applied anywhere** — every number in this repository is obtained on unmodified imagery. Every image is labelled; there are no background-only images and no missing label files.
+Images come from **fixed or quasi-static surveillance cameras** in transport hubs and indoor public spaces. They capture the conditions the benchmark is built for: luggage occupying a small fraction of the frame, frequent occlusion of a bag by its own owner, illumination from daylit concourses to artificially lit interiors and screen-lit walls. The released images are **raw frames, with no pre-generated augmented copies**, and every metric is computed on unmodified test images; during training only the standard on-line augmentations of the Ultralytics pipeline are active (mosaic, HSV jitter, horizontal flip, scale and translation; [§4](#-4-experimental-protocol)). Every image is labelled; there are no background-only images and no missing label files.
 
 ### 2.1 Composition
 
@@ -374,7 +374,7 @@ Consecutive surveillance frames are near-identical: the camera is fixed and the 
 |:----:|---|---|
 | 1️⃣ **Hash** | every frame → 64-bit difference hash (dHash) | cheap, robust near-duplicate fingerprint |
 | 2️⃣ **Link** | pairs with Hamming distance ≤ 5 are linked | catches compression noise and small motion, keeps distinct scenes apart |
-| 3️⃣ **Cluster** | union-find → connected components | one cluster = one real scene |
+| 3️⃣ **Cluster** | union-find → connected components | near-identical frames always share a cluster (a cluster is a group of near-identical frames, not necessarily a whole scene or camera) |
 | 4️⃣ **Assign** | whole clusters → one split, stratified greedy 75 / 15 / 10 on images and classes | no near-duplicate can cross a split boundary |
 | 5️⃣ **Audit** | cross-split check | ✅ 0 clusters span splits · 0 cross-split near-duplicate pairs |
 
@@ -382,12 +382,16 @@ Consecutive surveillance frames are near-identical: the camera is fixed and the 
 
 <p align="center">
   <img src="docs/figures/fig02_leakage_free_split.png" width="860" alt="Leakage-free splitting procedure" />
-  <br/><sub><b>Figure 2.</b> The leakage-free splitting procedure. Step 1: each frame is reduced to a 64-bit difference hash; frames whose hashes differ in at most five bits are linked, and union-find groups them into clusters, one cluster per real scene. Step 2: each whole cluster is assigned to one split by a stratified greedy procedure, so no near-duplicate frame can cross a split boundary.</sub>
+  <br/><sub><b>Figure 2.</b> The leakage-free splitting procedure. Step 1: each frame is reduced to a 64-bit difference hash; frames whose hashes differ in at most five bits are linked, and union-find groups mutually near-identical frames into clusters, so that near-identical frames always share a split. Step 2: each whole cluster is assigned to one split by a stratified greedy procedure, so no near-duplicate frame can cross a split boundary.</sub>
 </p>
 
-The threshold of 5 bits is small enough to keep visually distinct scenes apart and large enough to catch frames that differ only by compression noise and small motion. Because no cluster is ever divided, no near-duplicate frame can cross a split boundary *by construction*. The procedure is the one validated in our earlier work on weapon detection, applied unchanged.
+The threshold of 5 bits is small enough to keep visually distinct scenes apart and large enough to catch frames that differ only by compression noise and small motion. Because no cluster is ever divided, no near-duplicate frame can cross a split boundary *by construction*. The procedure is the one validated in our earlier work on weapon detection, applied unchanged. The grouping produced **3,412 clusters** from the 12,184 images: 1,958 (57%) are singletons, the mean cluster holds 3.6 images, the 90th percentile 9 and the largest 64, so no single scene dominates any split.
+
+> ⚠️ **Not camera-disjoint.** Frames of the same fixed camera that differ in crowd, illumination or recording time usually exceed the 5-bit threshold and can land in different subsets, so the same viewpoint and background may appear in training and test. The test set is free of near-duplicate frames, but the reported metrics measure generalization to **unseen moments of the monitored scenes**, not to unseen cameras. The source material is internet video without camera metadata, so the number of distinct physical cameras cannot be established reliably.
 
 **One documented drift:** the validation split contains systematically smaller boxes (35×49 px mean vs 40×56 px on test, ~23% smaller in area) and fewer large objects (21.6% vs 24.1%). All large-object results are therefore reported on **test only**.
+
+**Annotation quality, licensing and privacy.** All luggage boxes were drawn manually by the first author and then double-checked by both authors, image by image, for missing boxes, box placement and class labels; disagreements were resolved jointly. Because the review was joint rather than two independent passes, inter-annotator agreement was not measured as a statistic. Automated validation finds no out-of-range coordinates and no missing label files. The frames come from publicly available YouTube videos and are redistributed through Roboflow for non-commercial research only; any image is removed on request. Only luggage is annotated: persons are not labelled, identified or analysed, and no attribute such as age, gender or ethnicity is inferred.
 
 ### 2.4 Comparison with existing benchmarks
 
@@ -406,15 +410,17 @@ Against CCTV-KD, v6i provides **~21× the luggage annotations** (57,814 vs 2,760
 
 ## 🧠 3. Method
 
-### 3.1 Design rule: start from the baseline, exactly
+### 3.1 Design rule: identity at initialization
 
-Both detectors are modified along two axes — **loss/assignment** and **architecture** — under one rule: *at initialization the modified model must reproduce the pretrained baseline exactly*. Every new block is a residual branch with a zero-initialized, per-channel gate
+Both detectors are modified along two axes — **loss/assignment** and **architecture** — under one rule: *every added refinement block must act as an identity mapping at initialization, so that all pretrained weights load unchanged*. Every new refinement block is a residual branch with a zero-initialized, per-channel gate
 
 ```math
 y = x + \gamma \odot \mathcal{F}(x), \qquad \gamma\big|_{t=0} = 0,
 ```
 
-and every loss change reduces to the original objective at its default value. Pretrained weights therefore transfer without loss, and any difference in the final metric is attributable to the mechanism, not to a different initialization.
+and every loss change reduces to the original objective at its default value.
+
+The identity property does **not** hold for the three structural changes: the new stride-4 head adds about 25.6k anchors (160×160) with randomly initialized predictions, DySample starts close to *bilinear* interpolation whereas the stock models upsample by nearest neighbour, and deleting the YOLO26s stride-32 branch removes predictions outright. For those, the network output differs from the baseline at epoch 0, and the comparison stays controlled because all variants share the same pretrained backbone and neck weights, the same data and the same training schedule.
 
 ### 3.2 Why the two detectors are treated differently
 
@@ -463,7 +469,7 @@ m_{ij} = s_{ij}^{\,\alpha}\cdot u_{ij}^{\,\beta},
 
 The metric acts at three points: **selection** of the top-k anchors, **tie-break** in the one-to-one branch, and **target magnitude**. Consider two anchors with IoU 0.80 and 0.70. Raised to the sixth power they become 0.262 and 0.118 — a factor of 2.2. On a large box that gap is a real difference in localization; on a 12×18 px bag one pixel of displacement moves IoU by several points, so the same gap is mostly sampling noise, yet β = 6 amplifies it into confident distinctions and propagates them into the classification target.
 
-**Modification: β 6 → 1** (selected from nine values in [0, 6]). The ranking is preserved — better-localized anchors still win — but margins are compressed. The prediction is specific: help where IoU is noisiest (small objects), cost slightly on mAP@50-95, the metric that rewards fine localization. Both are observed.
+**Modification: β 6 → 1** (selected from nine values in [0, 6]). The ranking is preserved — better-localized anchors still win — but margins are compressed. The prediction is specific: help where IoU is noisiest (small objects) and stay roughly neutral elsewhere. On YOLO26s the loss axis does help small objects (+1.35 points of mAP@50), while its effect on mAP@50-95 (−0.19 points) is below the noise floor and is not a sign of a localization trade-off. When a ground truth has exactly one positive — YOLO26's one-to-one branch — the target collapses to max *u*, so α and β cannot change the target magnitude there; they only change *which* anchor receives it.
 
 ### 3.5 Anchor supply — the bound on any loss change
 
@@ -486,7 +492,7 @@ The budget is **almost non-binding** for small objects: 38–42% of them hold fe
 
 <p align="center">
   <img src="docs/figures/fig03_architectures.png" width="940" alt="Architectural modifications for YOLOv12s and YOLO26s" />
-  <br/><sub><b>Figure 3.</b> The two architectural modifications. (a) YOLOv12s: a stride-4 branch is <i>appended</i>, giving four detection heads, each with one gated refinement block. (b) YOLO26s: the stride-4 branch is <i>inserted</i> into the PAN, the stride-32 detection branch is removed and the two finest levels are deepened. Every colored block is gated, so both networks start as their pretrained baseline.</sub>
+  <br/><sub><b>Figure 3.</b> The two architectural modifications. (a) YOLOv12s: a stride-4 branch is <i>appended</i>, giving four detection heads, each with one gated refinement block. (b) YOLO26s: the stride-4 branch is <i>inserted</i> into the PAN, the stride-32 detection branch is removed and the two finest levels are deepened. Every colored refinement block is zero-gated, so it starts as an identity mapping.</sub>
 </p>
 
 **Shared: a stride-4 (P2) detection level** at 160×160, fused from the finest pyramid level and the stride-4 backbone feature — the only change that creates positives where no anchor existed. It adds only **0.09 M parameters** but ~315 MB of activations at batch 48, and raises anchors from 8,400 to 34,000.
@@ -497,7 +503,7 @@ The budget is **almost non-binding** for small objects: 38–42% of them hold fe
 y_p = x\bigl(p/\rho + \Delta_p\bigr), \qquad \Delta_p = \tfrac{1}{2}\,\sigma\bigl(\mathcal{S}(x)\bigr) \odot \mathcal{O}(x) + p_0
 ```
 
-with the scope branch zero-initialized and the offsets near zero, so upsampling starts as bilinear.
+with the scope branch zero-initialized and the offsets near zero, so upsampling starts close to bilinear interpolation. The stock models upsample by nearest neighbour, so this replacement is **not** output-preserving at initialization.
 
 <table>
 <tr>
@@ -532,28 +538,33 @@ with the scope branch zero-initialized and the offsets near zero, so upsampling 
 
 ### 3.7 Hyperparameter search
 
-| Parameter | Interval | Values trained | Selected |
-|---|---|---:|---|
-| *Loss — curriculum weighting (YOLOv12s)* | | | |
-| $\alpha_\text{s}$ (start) | [0.6, 0.9] | 7 | 0.7 |
-| $\alpha_\text{e}$ (end) | [0.3, 0.5] | 4 | 0.3 |
-| area exponent | {A⁻¹, A⁻³ᐟ⁴, A⁻¹ᐟ²} | 3 | A⁻¹ᐟ² |
-| $p_\text{small}$ (px) | [24, 36] | 5 | 32 |
-| ρ (boost) | [1.0, 2.5] | 7 | 2.0 |
-| *Loss — task alignment (YOLO26s)* | | | |
-| β | [0, 6] | 9 | 1.0 |
-| α | [0.25, 1.0] | 6 | 0.5 (default) |
-| β split (selection / target) | [1, 6] | 6 | not adopted |
-| β size-conditional | [1.5, 3.0] | 5 | not adopted |
-| k (top-k) | {7, 10, 12, 14} | 4 | default |
-| *Architecture* | | | |
-| P2 / P3 block repeats | {2, …, 6} | 5 | 4 |
-| snake kernel k | {3, 5, 7, 9} | 4 | 9 |
-| detection levels | {3, 4} | 2 | per detector |
+Every candidate value was trained once during the exploratory phase and ranked by **small-object mAP@50 on the validation split** (the test split is never used to choose a setting). The last column gives the runner-up on validation and its gap Δ in points; **\*** marks Δ < 0.61, the single-run noise, i.e. a statistical tie.
 
-The β surface is flat over [0, 3] (spread below the noise floor): the gain for β = 1 should be read as "any value well below the default 6" rather than a tuned optimum.
+| Parameter | Interval | Values trained | Selected | 2nd best on val (Δ) |
+|---|---|---:|---|---|
+| *Loss — curriculum weighting (YOLOv12s)* | | | | |
+| $\alpha_\text{s}$ (start) | [0.6, 0.9] | 7 | 0.7 | 0.9 (0.21)\* |
+| $\alpha_\text{e}$ (end) | [0.3, 0.5] | 4 | 0.3 | 0.4 (0.26)\* |
+| area exponent | {A⁻¹, A⁻³ᐟ⁴, A⁻¹ᐟ²} | 3 | A⁻¹ᐟ² | A⁻³ᐟ⁴ (0.67) |
+| $p_\text{small}$ (px) | [24, 36] | 5 | 32 | 36 (0.24)\* |
+| ρ (boost) | [1.0, 2.5] | 7 | 2.0 | 2.5 (0.18)\* |
+| *Loss — task alignment (YOLO26s)* | | | | |
+| β | [0, 6] | 9 | 1.0 | 3.0 (0.14)\* |
+| α | [0.25, 1.0] | 6 | 0.5 (default) | 1.0 (0.44)\* |
+| β split (selection / target) | [1, 6] | 6 | not adopted | best variant (0.15)\* |
+| β size-conditional | [1.5, 3.0] | 5 | not adopted | best variant (0.58)\* |
+| k (top-k) | {7, 10, 12, 14} | 4 | default | 12 (0.22)\* |
+| *Architecture* | | | | |
+| P2 block repeats | {2, …, 6} | 5 | 4 | 3 (0.38)\* |
+| P3 block repeats | {2, …, 6} | 5 | 4 | 2 (0.66) |
+| snake kernel k | {3, 5, 7, 9} | 4 | 9 | 5 (0.94) |
+| detection levels | {3, 4} | 2 | per detector | — |
 
-The loss grids and the architecture sweep are provided as runnable scripts — see [§12.3](#123-sweeps).
+- For **ten of the thirteen** parameters the runner-up is within single-run noise: these optima are flat, not sharply defined.
+- The β surface is flat over [0, 3]: the gain for β = 1 should be read as "any value well below the default 6" rather than a tuned optimum.
+- **Validation vs test** (paper Appendix A.4, Table A2). In every search the value selected on validation is also the best on test or within single-run noise of it; where test ranks a runner-up marginally higher (α<sub>s</sub> = 0.9 and ρ = 2.5 on YOLOv12s, by 0.28 and 0.29 points) the difference is below the 0.61-point threshold. Exploratory single-run scores only rank candidates within one search and are not comparable with the three-seed means of §5.
+
+The loss grids and the architecture sweeps are provided as runnable scripts, and [`train/select_hyperparams.py`](train/select_hyperparams.py) performs the validation-split selection — see [§12.3](#123-sweeps).
 
 ### 3.8 Final configuration at a glance
 
@@ -575,11 +586,16 @@ The loss grids and the architecture sweep are provided as runnable scripts — s
 | | |
 |---|---|
 | Training | 70 epochs, 640×640, official pretrained checkpoints, mosaic disabled for the last 10 epochs |
-| Seeds | **3** per reported configuration (mean ± std) |
-| Evaluation | full leakage-free test split — 1,219 images, 6,172 instances |
+| Optimizer | `optimizer=auto`: AdamW, lr 1.43 × 10⁻³, momentum 0.9 (YOLO26s) · SGD, lr 0.01, momentum 0.9 (YOLOv12s); learning rate not rescaled with batch size |
+| Augmentation | stock Ultralytics on-line augmentation only: mosaic p = 1.0 (off for the last 10 epochs), HSV jitter (h 0.015, s 0.7, v 0.4), horizontal flip 0.5, scale ±0.5, translation ±0.1; mixup, copy-paste, rotation, shear, perspective and vertical flip off |
+| Seeds | **3** per reported configuration (mean ± std): seeds 0, 1, 2; the YOLOv12s baseline and loss-only configurations were repeated with seed 0 (spread from non-deterministic CUDA kernels) |
+| Hyperparameter selection | single exploratory runs, ranked by small-object mAP@50 on the **validation** split (§3.7) |
+| Evaluation | full leakage-free test split — 1,219 images, 6,172 instances; confidence 0.001, NMS IoU 0.7 (YOLOv12s), at most 300 boxes; COCO-style AP (pycocotools, COCO area ranges); P, R and F1 at IoU 0.5 at the F1-optimal confidence |
 | Checkpoint | best validation mAP (never lowest loss) |
-| Hardware | NVIDIA RTX 4090 (24 GB), Intel Core i9-13900KF, 64 GB DDR5, CUDA 12.1, PyTorch |
+| Hardware | NVIDIA RTX 4090 (24 GB), Intel Core i9-13900KF, 64 GB DDR5, CUDA 12.1, Python 3.10, PyTorch 2.1 (training), 2.5.1 (speed) |
 | Search | 226 runs across both detectors, 14 loss and label-assignment mechanisms, a systematic architectural sweep |
+
+The batch sizes of every reported configuration are in [`results/train_args/`](results/train_args) and §12.2; the batch-size confound of the architectural runs is bounded in the paper (Appendix A.3).
 
 **Verification.** Every run asserts its own configuration at training time: the mechanism is read back from the live loss object, the fraction of transferred pretrained parameters is measured (the run aborts below a threshold), and every mechanism not under test is passed explicitly in its *off* state.
 
@@ -591,9 +607,17 @@ The loss grids and the architecture sweep are provided as runnable scripts — s
 \mathrm{SE} = \sigma\sqrt{1 + \tfrac{1}{n}} \ \ \text{(single run vs mean)}
 ```
 
-The pooled within-configuration σ is **0.34%** (YOLO26s) and **0.25%** (YOLOv12s), with 8 degrees of freedom, so two three-seed means differ by SE = **0.28%** and **0.20%**. A difference is *resolved* above 2 SE (0.56% / 0.40%).
+Three noise quantities are used, for three different comparisons (all in points of small-object mAP@50):
 
-**Selection bias.** Re-running a configuration that had won an exploratory round regressed by **−0.55%** on average across seven repeats, and no repeat exceeded its original draw. Single-draw maxima are therefore never reported as results.
+| Quantity | Value | Used for |
+|---|---|---|
+| σ pooled over 13 groups of repeated exploratory runs (df = 12) | **0.43** → single run vs single run: SE = σ√2 = **0.61** | the single-run comparisons (search, transfer) |
+| σ pooled over the three seeds of the four reported configurations (df = 8) | **0.34** (YOLO26s) · **0.25** (YOLOv12s) → three-seed means: SE = σ√(2/3) = **0.28** · **0.20** | Tables of §5 |
+| test-set sampling: 2,000 bootstrap replicates of the test clusters (whole clusters drawn together) | see the paper, §5.1.2 | headline gains |
+
+A difference above **2 SE** (0.56 / 0.40 points) is called *resolved*, between 2 and 3 SE *suggestive*, above 3 SE an *effect*. Applied to several metrics without multiple-comparison correction, the 2 SE rule is a **screening criterion, not a formal significance test**; the headline gains (9.5 and 11.0 SE) are far above any of these thresholds, and their bootstrap intervals over the test clusters exclude zero.
+
+**Selection bias.** Re-running a configuration that had won an exploratory round regressed by **−0.55 points** on average across seven repeats, and no repeat exceeded its original draw. Single-draw maxima are therefore never reported as results.
 
 ---
 
@@ -614,8 +638,12 @@ The pooled within-configuration σ is **0.34%** (YOLO26s) and **0.25%** (YOLOv12
 
 <sub>Loss = loss/assignment change only · Arch = architectural change only · A+L = both · Δ = percentage gain of A+L over the baseline.</sub>
 
-- The combined configuration is best on the primary metric for **both** detectors, and the headline gains are **9.5 SE** (YOLO26s) and **11.0 SE** (YOLOv12s) — far above the noise floor.
-- The loss axis alone **trades localization for detection**: mAP@50-95 falls by 0.35% (YOLO26s) and 0.37% (YOLOv12s). The architecture improves both.
+- The headline gains are **+2.65 points (9.5 SE)** on YOLO26s and **+2.22 points (11.0 SE)** on YOLOv12s — far above the noise floor.
+- **YOLOv12s:** the combined configuration is best on the primary metric. The curriculum loss **on its own is a null result** (+0.28 points against a 0.40-point threshold), yet on top of the architecture it adds **+1.08 points** (78.79 → 79.87, 5.4 SE): it helps only together with the stride-4 level, which raises a small object's candidate pool from 12.9 to ~52 and gives the weighting something to redistribute (a hypothesis consistent with §3.5, not a tested result).
+- **YOLO26s:** adding β = 1 to the architecture is **null on small-object mAP@50** (79.91 vs 79.83) and mixed elsewhere — it raises overall mAP@50 (+0.64) and precision (+0.74), while the architecture alone is equal or better on mAP@50-95, recall, the small-object recall ceiling and large objects. **The architecture alone is an equally valid recommendation for YOLO26s**; the choice depends on whether overall precision or localization quality matters more.
+- The mAP@50-95 change of the loss axis on its own (−0.19 points on YOLO26s, −0.20 on YOLOv12s) is below the noise floor and should not be read as a trade-off.
+- **Which component carries the gain** (paper Appendix A.5, three seeds per variant): on YOLOv12s the stride-4 level is the largest single contributor, and of the refinement blocks only the snake convolution is resolved on its own; on YOLO26s most of the gain appears when the stride-4 level is combined with content-aware upsampling, and the level reallocation adds a further, smaller step at lower cost.
+- **Against simpler alternatives** (paper Appendix A.6): higher input resolution (960 px) is the strongest one. On YOLO26s the proposed configuration matches the 960-px baseline on small objects at about half its computation; on YOLOv12s the 960-px baseline is both more accurate and faster than the proposed 640-px configuration, so a larger input is the better option there when the input size can be changed. At 960 px the modifications still add about one point. Tiled inference (SAHI), the medium model variants and two other detector families (YOLO11s, RT-DETR-L) all gain less on small objects.
 
 ```
 mAP@50 change, combined model vs baseline, by object size (relative %; ▒ = loss)
@@ -674,27 +702,42 @@ The two detectors overfit in different terms and on different timescales. On **Y
   <br/><sub><b>Figures 8–9.</b> Row-normalized confusion matrices on the test split, for all objects and per size: YOLOv12s (left) and YOLO26s (right), baseline on top, custom below.</sub>
 </p>
 
-**Bag is the hardest class at every size, on both detectors, by a wide margin** — small-object AP@50 of 68.4% (YOLO26s) and 66.8% (YOLOv12s) against 85.7% and 86.5% for trolley. The assignment diagnostics show per-class behavior essentially uniform at strides 8 and 16, so the deficit is **not** a matter of anchor supply and cannot be repaired by a stride-4 level or an assignment exponent: it is a classification problem. Both custom models improve it slightly (+0.98 and +1.76 on small objects) without changing its rank. The large-object cost on YOLO26s is concentrated almost entirely in the bag class (AP@50-95 68.36 → 60.84), while backpack loses 2.09 and trolley 1.37.
+**Bag is the hardest class overall, by a wide margin** — small-object AP@50 of 67.8% (YOLO26s) and 67.5% (YOLOv12s) against 85.5% and 87.6% for trolley. The ordering trolley > backpack > bag holds in all 16 small- and medium-object cells (two detectors, baseline and custom, AP@50 and AP@50-95), but not for large objects, where bag even has the highest AP@50-95 of the three classes. The assignment diagnostics show per-class behavior essentially uniform at strides 8 and 16, so the deficit is **not** a matter of anchor supply and cannot be repaired by a stride-4 level or an assignment exponent. Both custom models improve it on small objects (67.8 → 70.5 on YOLO26s, 67.5 → 70.8 on YOLOv12s) without changing its rank: the gap to trolley stays 17–18 points.
 
-### 5.5 Cross-detector transfer: nothing transfers
+**A scoring problem, not a proposal problem.** Re-scoring a baseline YOLO26s run at confidence 0.001 (match at IoU ≥ 0.5): **68.3%** of the bag instances are detected at the default confidence of 0.25, **26.8%** have a correct box scored below 0.25, and only **4.9%** have no correct box at any confidence (4.1% for backpack, 2.7% for trolley). Confusion between the luggage classes stays at 3.9–4.9% across 81 YOLO26s runs, while bag is missed as background in 24.4% of cases (median) against 12.7% for trolley. Splitting bag into visually coherent sub-classes and adding hard negatives (clothing, bins, shadows) are the two refinements of the benchmark this suggests.
 
-Each modification evaluated on the detector it was developed for (*own*) and on the other one (*other*) — change in small-object mAP@50 over that detector's baseline; changes below ~0.7% of the baseline (2 SE) are not resolvable:
+On YOLO26s the large-object AP@50-95 of the combined configuration falls only for bag (68.9 → 66.4), while backpack and trolley gain +2.1 and +2.3 points; at AP@50 the largest large-object drop is trolley's (76.8 → 70.5). Full per-class, per-size tables: paper Appendix A.7.
+
+<p align="center">
+  <img src="docs/figures/figA2_bag_failure_cases.png" width="860" alt="Typical failure cases of the bag class" />
+  <br/><sub><b>Figure A2.</b> Typical failure cases of the bag class on the test split (baseline YOLO26s, threshold 0.25). Missed at the threshold: (a) a dark bag against dark clothing has no box at any confidence, (b) for a white tote held at the side the best box scores only 0.02, (c) a distant 9 × 11 px bag is boxed only as backpack at 0.16. Low confidence: (d) a bag held against the body is found only at 0.19. Wrong class: (e) a bag worn on the back is predicted as backpack, (f) a bag on a suitcase is merged with it into a trolley. Wrong box: (g) occluded by its carrier, the box drifts onto the body (IoU 0.43), (h) for a translucent shopping bag it covers only the handles (IoU 0.32). Ground truth green, predictions red, predictions below the threshold dashed orange.</sub>
+</p>
+
+The class confusions of (e)–(f) lower the per-class AP but not the event-level result, because the alarm pipeline treats the three classes alike.
+
+### 5.5 Cross-detector transfer: no resolved gain
+
+Each modification evaluated on the detector it was developed for (*own*) and on the other one (*other*) — relative change (%) in small-object mAP@50 over that detector's baseline. All *other* entries are single runs against the matched-batch baseline, so the single-run error of 0.61 points applies:
 
 | Axis | Modification | Own | Other |
 |---|---|---:|---:|
-| Loss | Curriculum area weighting (YOLOv12s) | +0.36 | null |
+| Loss | Curriculum area weighting (YOLOv12s) | null (+0.36) | null |
 | Loss | Alignment exponent β = 1 (YOLO26s) | **+1.75** | +0.32 |
-| Architecture | Level-specific blocks (YOLOv12s) | **+1.47** | +0.66 |
-| Architecture | Drop stride 32 + depth 4 (YOLO26s) | **+3.33** | +0.56 |
+| Architecture | Full architecture (YOLOv12s) | **+1.47** | +0.66¹ |
+| Architecture | Full architecture (YOLO26s) | **+3.33** | +0.56 |
 
-Every one of the four transfers is null on the primary metric, and two do damage that metric hides: the YOLO26s level reallocation costs YOLOv12s **6.1%** of large-object mAP@50 (9.6% at strict IoU), and β = 1 costs YOLOv12s 0.9% of mAP@50-95. The *mechanism signatures* transfer faithfully; the *net benefits* do not. Each failure traces back to the implementation table of §3.2:
+<sub>¹ For this row *other* is the global-context block alone ported to the stock YOLO26s graph, not the full YOLOv12s design; on YOLOv12s that block is itself below the resolution limit, so the row says little about the full design.</sub>
 
-- **Area weighting needs a DFL.** On YOLOv12s the weight multiplies a DFL that is anchor-relative and scale-free, so re-weighting by object scale genuinely redistributes gradient. YOLO26s substitutes an image-normalized L1 term with constant gradient magnitude regardless of box size — a scale-relative weighting has little to redistribute in a scale-absolute loss.
-- **β matters only without NMS.** On YOLOv12s a small object holds ~7.7 positives and NMS pools their predictions — it launders a noisy ranking. YOLO26s's one-to-one branch picks exactly one anchor by argmax, with no NMS to revise it, and its weight rises from 0.2 to 0.9 over training, so β's choices dominate exactly when the decision boundary is set. The precision/recall exchange appears in **95%** of qualifying YOLO26s configurations and only **37%** of YOLOv12s ones.
+None of the four transfers gives a resolved gain on the primary metric (at most +0.66%, against +1.47% to +3.33% on the own detector), and two do damage that metric hides: the YOLO26s level reallocation costs YOLOv12s **6.1%** of large-object mAP@50 (9.6% at strict IoU), and β = 1 costs YOLOv12s 0.9% of mAP@50-95. Taken across all metrics, the YOLO26s configuration loses 20 of 24 matched-batch comparisons on YOLOv12s; the four it wins are exactly those its mechanism predicts. The *mechanism signatures* transfer faithfully; the *net benefits* do not. Each failure traces back to the implementation table of §3.2:
+
+- **Area weighting needs a DFL** *(tested directly)*. On YOLOv12s the weight multiplies a DFL that is anchor-relative and scale-free, so re-weighting by object scale genuinely redistributes gradient. YOLO26s substitutes an image-normalized L1 term with constant gradient magnitude regardless of box size — a scale-relative weighting has little to redistribute in a scale-absolute loss.
+- **β matters only without NMS** *(tested directly)*. On YOLOv12s a small object holds ~7.7 positives and NMS pools their predictions — it launders a noisy ranking. YOLO26s's one-to-one branch picks exactly one anchor by argmax, with no NMS to revise it, and its weight rises from 0.2 to 0.9 over training, so β's choices dominate exactly when the decision boundary is set. The precision/recall exchange appears in **95%** of qualifying YOLO26s configurations and only **37%** of YOLOv12s ones.
 - **Removing stride 32 hurts YOLOv12s large objects.** A YOLOv12s anchor expresses each edge as a 16-bin distribution in feature cells, so a stride-16 anchor reaches at most 16 × 16 = 256 px; stride 32 reaches 512. YOLO26s regresses offsets directly and has no such range limit. (Our leading hypothesis, consistent with the sharp loss at strict IoU.)
-- **Global context needs a selection stage to pay off.** The YOLOv12s global-context block, ported to YOLO26s, scored +0.51 on the stock graph and +0.01 once P2 + DySample were present — below the shared change it was added to.
+- **Global context needs a selection stage to pay off** *(hypothesis)*. The YOLOv12s global-context block, ported to YOLO26s, scored +0.51 points on the stock graph and +0.01 once P2 + DySample were present — below the shared change it was added to. The snake-convolution block was not evaluated alone on YOLO26s.
 
-> **Practical consequence.** A small-object mechanism validated on one detector should not be expected to carry to another — even one from the same family, trained on the same images at the same resolution. Our two detectors differ by one release generation and share a configuration format, and yet nothing transferred. The cost of checking is one additional detector.
+**Direct tests of the two central explanations** (paper Appendix A.9, three seeds each): restricted to its one-to-many head with NMS, YOLO26s **no longer benefits from β = 1**; and the four-level YOLOv12s architecture trained with `reg_max = 1` (direct regression, L1 term) **no longer benefits from curriculum weighting**. Both effects disappear when the implementation detail they are attributed to is removed. The explanations of the architectural transfers remain hypotheses.
+
+> **Practical consequence.** A small-object mechanism validated on one detector should not be expected to carry to another — even one from the same family, trained on the same images at the same resolution: the choice should follow the design of the detection head (distributional vs direct box regression, NMS vs one-to-one assignment) rather than the family name. This caution applies to our own results too — one dataset, two small models, mostly small differences — so they argue for testing small-object mechanisms on more than one detector, not that such mechanisms never transfer.
 
 ### 5.6 Inference speed
 
@@ -715,7 +758,7 @@ The custom YOLO26s adds only 15% compute (the stride-4 level is partly paid for 
 
 ## 🚨 6. Unattended-luggage pipeline
 
-> 💻 **The pipeline code is in [`pipeline/`](pipeline)** — run it on your own videos or reproduce the five clips below ([§12.6](#126-unattended-luggage-pipeline)).
+> 💻 **The pipeline code is in [`pipeline/`](pipeline)** — run it on your own videos or reproduce the evaluation below ([§12.6](#126-unattended-luggage-pipeline)).
 
 <p align="center">
   <img src="docs/figures/fig04_unattended_luggage_pipeline.png" width="900" alt="Unattended-luggage pipeline" />
@@ -764,11 +807,24 @@ A standing bag becomes **unattended** when its owner is more than 2.5 h away, or
 | Split rule | IoU ≥ 0.40, within 1 s | new number on the owner's last whole-body box |
 | OSNet thresholds | 0.51 / 0.62 / 0.66 | re-take a track / revive an identity / move a bag |
 
+All thresholds were set on the development clip (AVSS 2007 medium). The PETS 2006 / AVSS protocol uses **3 m and 30 s** instead of 2.5 *h* and 10 s, so our alarm times are not directly comparable with published ones; `--rule pets` runs the pipeline with the standard rule (3 m = 1.76 *h*, 30 s).
+
+**Where the distance rules can fail.** Normalizing by person height assumes upright pedestrians of roughly 1.7 m and a camera elevation at which a person's image height is a usable local scale; strong camera tilt, seated or partly visible people and very low resolution make it noisy. The carrying evidence cannot separate an owner from a companion who walks closely beside him at the same speed and direction, and dense crossing crowds multiply such pairs. Two parts of the design limit the effect: border-cut boxes may not revive a lost identity, and an alarm needs the owner more than 2.5 *h* away (or hidden for 4 s) **and** a further 10 s, so a short spell of mis-scaled boxes does not raise one. A systematic sensitivity study of these thresholds would need an annotated video benchmark that does not exist yet.
+
+<p align="center">
+  <img src="docs/figures/figA1_ownership_situations.png" width="900" alt="Situations that challenge the ownership rules" />
+  <br/><sub><b>Figure A1.</b> Situations that challenge the ownership rules; distances in person-heights <i>h</i>, every piece of luggage in view is detected. Camera geometry and resolution: (a) on the oblique AVSS 2007 camera 1 <i>h</i> is 241 px near the camera and 111 px at the far end, and the trolley next to the owner is 88 × 156 px; (b) the high ABODA video10 camera looks down on a bag put on a table, above the floor point from which distances are measured; (c) at the far end of the AVSS 2007 hard clip a trolley is only 26 × 48 px and is detected at confidence 0.16; (d) a dark 46 × 64 px bag on the light floor of ABODA video1. Person height, companions and crowds: (e) with the head outside the frame the box is shorter than the person; (f) the same owner measures 143 px while his trolley hides his legs and 241 px a few seconds later; (g) the carrier (0.51 <i>h</i> from the bag) and a companion beside him (0.81 <i>h</i>) are both inside the 1.5 <i>h</i> ownership radius; (h) on a crowded platform two passers-by come within 0.41 <i>h</i> and 0.62 <i>h</i> of a carried case. Yellow: owner or carrier; blue: other persons; green: luggage; orange: person height.</sub>
+</p>
+
 ### 6.4 Evaluation on AVSS 2007 and ABODA
 
-Five clips — i-LIDS AVSS 2007 *medium* and *easy* (a metro platform; a man leaves a trolley) and ABODA videos 1, 9 and 10 (a corridor and a classroom; a person puts a bag down and leaves). Parameters were set by inspecting failures on the crowded medium clip (**development sequence**); the other four are **held out** and were run unchanged. Each clip was processed with four luggage detectors, with persons from the official model of the same family. ABODA carries no annotations, so an alarm counts as correct when the output video shows it on the abandoned bag *and* names the person who brought it.
+**Thirteen clips** — the i-LIDS AVSS 2007 *medium* and *easy* clips (a metro platform) and **all eleven ABODA videos**, which cover indoor and outdoor scenes, night-time footage, abrupt lighting changes, classrooms and a crowded station hall, and include two clips without any abandonment. Parameters were set by inspecting failures on the crowded medium clip (**development sequence**); all other clips are **held out** and were run unchanged. Each clip was processed with four luggage detectors — YOLOv12s and YOLO26s, official and custom — with persons from the official model of the same family.
 
-**Outcome per clip** (✓ = alarm on the abandoned bag naming the right owner; a bare time = right bag, wrong owner):
+**How outcomes are judged.** The clips carry **no frame-level annotations**. For every clip the abandonment (if any), the abandoned object, its owner and the instant the owner leaves were determined by **inspecting the original video, independently of any detector output**. An alarm counts as correct when it is raised on the abandoned object, the owner is correct when the elected person is the one seen bringing the bag, and an alarm on any other object is a false alarm. With so few events and no frame-level ground truth, the results are an event-level check of how detection quality propagates to alarms, not a benchmark. The paper reports the outcome per clip with the cause of every failure (Table 10), the detection shares per clip (Table 11), and event-level precision, recall, owner accuracy and alarm-time error under our rule and under the PETS 2006 rule (Appendix A.8, Table A6).
+
+<!-- TODO: add the 13-clip outcome table (paper Table 10) and the event-level rates (Table A6) here once the final 13-clip runs are in. -->
+
+**The five clips of Figures 10–15** (AVSS medium and easy, ABODA video1, video9, video10) were also analysed frame by frame (✓ = alarm on the abandoned bag naming the right owner; a bare time = right bag, wrong owner):
 
 | Clip | YOLOv12s official | **YOLOv12s custom** | YOLO26s official | YOLO26s custom |
 |---|:---:|:---:|:---:|:---:|
@@ -781,7 +837,7 @@ Five clips — i-LIDS AVSS 2007 *medium* and *easy* (a metro platform; a man lea
 | **Owner also correct** | 4/5 | **5/5** | 2/4 | 3/4 |
 | **False alarms** | 0 | **0** | 0 | 0 |
 
-**Share of frames (%) in which each detector found the abandoned bag while carried / the bag while unattended / its owner:**
+**Share of frames (%) in which each detector found the abandoned bag while carried / the bag while unattended / its owner** (five figure clips; owners come from the person model, shared by the official and custom member of a family; reference positions from the YOLOv12s custom run):
 
 | Clip | YOLOv12s official | **YOLOv12s custom** | YOLO26s official | YOLO26s custom |
 |---|:---:|:---:|:---:|:---:|
@@ -790,20 +846,22 @@ Five clips — i-LIDS AVSS 2007 *medium* and *easy* (a metro platform; a man lea
 | ABODA video1 | 71 / 100 / 100 | **95 / 99 / 100** | 48 / 100 / 99 | 66 / 100 / 99 |
 | ABODA video9 | 74 / 100 / 100 | **91 / 100 / 100** | 35 / 0 / 97 | 38 / 0 / 97 |
 | ABODA video10 | 81 / 100 / 100 | 88 / 100 / 100 | 82 / 100 / 96 | 83 / 100 / 96 |
-| **All clips** | 77 / 95 / 100 | **91 / 98 / 100** | 62 / 64 / 93 | 66 / 63 / 93 |
+| **Five clips** | 77 / 95 / 100 | **91 / 98 / 100** | 62 / 64 / 93 | 66 / 63 / 93 |
 
 <p align="center">
   <img src="docs/figures/fig16_abandoned_bag_detection_share.png" width="860" alt="Share of frames with the abandoned bag detected" />
   <br/><sub><b>Figure 16.</b> Share of frames in which each detector found the abandoned bag, (a) while carried by its owner and (b) while it stands unattended (✗ = no alarm). Panel (b) decides whether the alarm fires at all; panel (a) decides whether the owner named with it is the right person.</sub>
 </p>
 
-No run raised a false alarm, and every alarm that fired was on the abandoned object. With the custom YOLOv12s the pipeline detects **all five abandonments and names the right owner in each**; on the held-out clips the alarm fires 10 s after the owner was watched leaving (AVSS) or 14 s after he left the field of view (ABODA: 4 s grace + 10 s dwell). Three conclusions follow:
+On these five clips no run raised a false alarm and every alarm that fired was on the abandoned object — on so few clips an anecdote, not a rate; over all 13 clips the paper records isolated false alarms and missed events, each with its cause. With the custom YOLOv12s the pipeline detects **all five abandonments and names the right owner in each**; on the held-out clips the alarm fires 10 s after the owner was watched leaving (AVSS) or 14 s after he left the field of view (ABODA: 4 s grace + 10 s dwell). Three conclusions follow:
 
 1. **Whether the alarm fires is decided by detecting the standing bag.** Every run that found it in more than half of the unattended frames raised the alarm. Both YOLO26s detectors never find the bag on the table in ABODA video9 and miss the event entirely.
 2. **Whether the right owner is named is decided by detecting the bag while it is carried.** The official YOLOv12s and both YOLO26s detectors find the carried bag in 62–77% of frames against **91%** for the custom YOLOv12s, which thins the carrying evidence: in video1 two of them elected the companion walking beside the owner.
-3. **The tracking and ownership logic is not the limiting factor — small-luggage detection is.** The same logic that is correct on every clip with the custom YOLOv12s degrades only where the detector loses the bag. This is the practical form of the headline result: the small-object gains are what an event-level system actually consumes.
+3. **On these clips the tracking and ownership logic is not the limiting factor — small-luggage detection is.** The same logic that is correct on every clip with the custom YOLOv12s degrades only where the detector loses the bag. This is the practical form of the headline result: the small-object gains are what an event-level system actually consumes.
 
-Each rule of the pipeline was added because the previous one exposed the next error. With all of them, the development-clip alarm fires at **31.4 s on the correct owner**, against 35.2 s on a drifting identity for a color-histogram re-ID baseline.
+Each rule of the pipeline was added because the previous one exposed the next error. With all of them, the development-clip alarm fires at **31.4 s on the correct owner**, against 35.2 s on a drifting identity for a color-histogram re-ID baseline (the same pipeline with OSNet replaced by the color histogram of §6.1).
+
+**Our tracker vs ByteTrack and SORT.** No prior system was run on the same clips, so the comparison above is between detectors within one pipeline. To compare the identity-keeping stage with standard trackers, the complete pipeline was also run with **ByteTrack** and with **SORT** in its place (`--tracker bytetrack` / `--tracker sort`), keeping the detector, the ownership rules and the alarm logic unchanged, on the evaluation clips and the AVSS 2007 hard clip. Our tracker creates about **three times fewer** person and luggage identities than either standard tracker, and the gap grows with the density of the scene, because the standard trackers start a new number after most occlusions whereas the pipeline recovers the identity. On the simple clips the three trackers raise the same alarms at practically the same time, so there the outcome is decided by the detector; the alarms differ only on the crowded clips. BoT-SORT was not run separately: it adds camera-motion compensation, which fixed cameras do not need, and an appearance model, which the pipeline already has through OSNet.
 
 ### 6.5 Clip gallery
 
@@ -856,10 +914,10 @@ The YOLOv12s detectors find 7 and 6 bags, the YOLO26s detectors 5 each, and the 
 ## 🔑 7. Key findings
 
 1. **Small-object gains are real and measurable** — +3.44% (YOLO26s) and +2.85% (YOLOv12s) small-object mAP@50, at 9.5 and 11.0 standard errors above the measured noise.
-2. **The two axes behave differently** — the loss/assignment change trades localization for detection; the architectural change improves both; the combination is best.
-3. **Mechanisms do not transfer between detectors** — all four cross-detector transfers are null on the primary metric. The problem diagnosis was right (small objects *are* under-weighted, IoU *is* noisier at small scales, the coarsest level *does* receive few positives); the mechanism was wrong about the *detector*, because each intervention depends on a detail the configuration surface hides — the presence of a DFL, the presence of NMS, the topology of the branch it deepens.
-4. **Custom YOLO26s is the best accuracy–speed trade-off** — the same small-object accuracy as custom YOLOv12s at ~2.5× the frame rate, with 27.7% fewer parameters.
-5. **Detection is the bottleneck of event-level systems** — on every clip, the pipeline logic is correct wherever the detector keeps the bag; the small-object gains are exactly what it consumes.
+2. **The two axes behave differently** — the architecture improves both detection and localization and carries most of the gain (mainly the stride-4 level, strengthened by content-aware upsampling); the loss change helps YOLO26s on its own but YOLOv12s only on top of the stride-4 level. The combination is best on YOLOv12s and tied with the architecture alone on YOLO26s.
+3. **Mechanisms do not transfer between detectors** — none of the four cross-detector transfers gives a resolved gain on the primary metric, and the two central explanations hold under direct tests. The problem diagnosis was right (small objects *are* under-weighted, IoU *is* noisier at small scales, the coarsest level *does* receive few positives); the mechanism was wrong about the *detector*, because each intervention depends on a detail the configuration surface hides — the presence of a DFL, the presence of NMS, the topology of the branch it deepens.
+4. **Custom YOLO26s is the best accuracy–speed trade-off** — the same small-object accuracy as custom YOLOv12s at ~2.5× the frame rate, with 27.7% fewer parameters, and at 640 px it matches a 960-px baseline at about half the computation. For YOLOv12s, a larger input is the stronger simple alternative.
+5. **Detection is the bottleneck of event-level systems** — on the evaluation clips most failures trace back to missed luggage detections rather than to the association logic; the small-object gains are exactly what the pipeline consumes.
 6. **Leakage control and seeded evaluation change the picture** — without them, neither the gains nor the transfer failures could be told apart from noise and memorization.
 
 ---
@@ -867,10 +925,13 @@ The YOLOv12s detectors find 7 and 6 bags, the YOLO26s detectors 5 each, and the 
 ## 🚧 8. Limitations
 
 - Seeded intervals cover the four configurations per detector; the wider exploratory sweep is single-run and is reported as a search, not as evidence.
-- The batch-size confound on the architectural axis is bounded but not eliminated.
+- The batch-size confound on the architectural axis is bounded (two estimates, both within single-run noise) but not eliminated.
 - The DFL-range explanation for the YOLOv12s large-object loss is consistent with the data but untested.
 - All detection results are on a single dataset; the trade-off between small-object precision and recall ceiling may be a property of bird's-eye luggage imagery rather than of small objects in general.
-- The event-level evaluation rests on five clips and one development sequence; ABODA has no frame-level annotations, so its alarms are scored by inspecting the output video, and the frame-level detection rates use reference positions from the YOLOv12s custom run. A larger annotated video benchmark is needed to turn these outcomes into rates with error bars.
+- The split removes near-duplicate frames but is **not camera-disjoint** (§2.3): the metrics measure generalization to unseen moments of the monitored scenes, not to unseen cameras.
+- Inter-annotator agreement was not measured: the annotations were checked jointly by both authors, not in two independent passes.
+- The comparison with simpler alternatives covers higher input resolution, tiled inference, larger models and two other detector families, but not published small-object losses and heads (NWD-type losses, existing P2-head YOLO variants, SAO-YOLO), whose code or settings could not be reproduced under our protocol.
+- The event-level evaluation, although extended to 13 clips, is judged by inspection of the original videos rather than against frame-level ground truth and remains small: its rates carry wide uncertainty, the pipeline parameters were tuned on a single crowded clip, and night-time and abrupt lighting changes are represented by few clips. The detection shares use reference positions from the YOLOv12s custom run, which favours that detector. A larger video benchmark annotated at frame level is needed to turn these outcomes into rates with error bars.
 
 ---
 
@@ -900,7 +961,7 @@ All six: 70 epochs, 640 px, seed 0, `deterministic=True`, `close_mosaic=10`, ini
 ## 📁 10. Repository structure
 
 ```
-luggage-yolo-release/
+NewLuggageDataset/
 ├── configs/
 │   ├── yolov12/
 │   │   ├── yolov12s-lsshift.yaml          final YOLOv12s graph (paper)
@@ -920,7 +981,8 @@ luggage-yolo-release/
 │   ├── sweep_arch_yolov12.py              architecture sweep, 11 graphs
 │   ├── sweep_arch_yolo26.py               architecture sweep, 11 graphs
 │   ├── sweep_loss_yolov12.py              loss grid of Table 6, 2,941 runs
-│   └── sweep_loss_yolo26.py               assigner grid of Table 6, 480 runs
+│   ├── sweep_loss_yolo26.py               assigner grid of Table 6, 480 runs
+│   └── select_hyperparams.py              ranks the candidates of a sweep on the VALIDATION split (Table 6, App. A.4)
 ├── data/luggage_v6i.yaml                  dataset config template
 ├── dataset_tools/
 │   ├── dataset_duplicate_audit.py         near-duplicate / leakage audit of any split (dHash, Hamming ≤ 5)
@@ -930,10 +992,11 @@ luggage-yolo-release/
 │   └── train_args/                        the args.yaml recorded by each released run
 ├── pipeline/
 │   ├── unattended_luggage.py              detection + tracking + ownership + alarms (Section 6)
+│   ├── simple_trackers.py                 SORT and ByteTrack, for the tracker comparison (--tracker)
 │   ├── person_reid.py                     OSNet person re-identification
 │   ├── reid_thresholds.json               re-ID thresholds calibrated on the development clip
 │   └── make_grid_videos.py                2 × 2 comparison videos of the four detectors
-├── docs/figures/                          all paper figures, with captions
+├── docs/figures/                          all paper figures (1–16, A1, A2), with captions
 ├── original_scripts/                      the original experiment scripts, unchanged, incl. the COCO evaluator
 └── weights/copy_weights.sh                collects and checksums the released checkpoints
 ```
@@ -953,7 +1016,7 @@ luggage-yolo-release/
 The YOLOv12 and YOLO26 models need **different patched code bases**. Both install a package called `ultralytics`, so use one virtual environment for each.
 
 ```bash
-git clone <this repository> && cd luggage-yolo-release
+git clone https://github.com/CostiCatargiu/NewLuggageDataset.git && cd NewLuggageDataset
 
 # Environment A — YOLOv12 (YOLOv12 fork of Ultralytics 8.3.63)
 python -m venv .venv-v12 && source .venv-v12/bin/activate
@@ -1011,7 +1074,7 @@ Settings are exactly those of the released runs, including the batch sizes (54 /
 
 ### 12.3 Sweeps
 
-Four scripts show how the searches behind §3.7 were run. They take **no arguments**: the configuration (dataset path, epochs, batch, …) sits at the top of each file, followed by every run it will train. Each script writes one folder per run and a `<project>_results.json` with the test-split mAP@50 and mAP@50-95 of every run, updated after each run.
+Four scripts show how the searches behind §3.7 were run. They take **no arguments**: the configuration (dataset path, epochs, batch, …) sits at the top of each file, followed by every run it will train. Each script writes one folder per run and a `<project>_results.json` with the overall mAP@50 and mAP@50-95 of every run on the **validation** and the **test** split and the run folder, updated after each run. The final table of each script is sorted by validation mAP@50; the test columns are for reporting only.
 
 | Script | Env | Runs | What varies |
 |---|:---:|---:|---|
@@ -1034,6 +1097,15 @@ python train/sweep_loss_yolo26.py
 - The loss grids use the stock graph; to run one on the custom graph, set `MODEL` to the graph's YAML in `configs/` (and `BATCH` to 32 for YOLOv12, 48 for YOLO26).
 - On YOLO26 the top-k is a constructor argument of the assigner rather than a training key, so the script sets it through an `on_train_start` callback.
 
+**Selecting a setting — on validation only.** The paper ranks candidates by small-object mAP@50 on the validation split (§3.7). [`select_hyperparams.py`](train/select_hyperparams.py) does this from the results file of a sweep: it evaluates the best checkpoint of every run on the validation split with COCO-style AP (area convention, small < 32²), ranks the runs, and for every searched parameter prints the selected value, the runner-up and their gap, marking gaps below the single-run noise of 0.61 points as ties. `--also-test` adds the test score of each candidate next to it, for reporting only (the comparison of Appendix A.4).
+
+```bash
+python train/select_hyperparams.py runs_loss_yolov12_results.json            # in the environment of the runs
+python train/select_hyperparams.py runs_loss_yolo26_results.json --also-test --out selection_yolo26.json
+```
+
+Scores are cached in each run folder (`coco_val.json`), so a second call is instant. `--around <run>` sets the centre of the per-parameter slices (for one-factor-at-a-time searches, the reference setting).
+
 ### 12.4 Evaluation
 
 Quick check with the Ultralytics evaluator (overall mAP@50 / mAP@50-95):
@@ -1043,7 +1115,7 @@ yolo val model=weights/yolo26s_p234rich_beta1.pt data=data/luggage_v6i.yaml spli
 yolo val model=weights/yolov12s_lsshift_sqrt.pt  data=data/luggage_v6i.yaml split=test imgsz=640   # Environment A
 ```
 
-The paper's metrics — including mAP@50 by object size (COCO area bins 32² / 96²), precision, recall and F1 — come from the COCO evaluator in [`original_scripts/CocoEvalAllFolders_luggage.py`](original_scripts/CocoEvalAllFolders_luggage.py) (paths are set at the top of the script).
+The paper's metrics — including mAP@50 by object size, precision, recall and F1 — come from the COCO evaluator in [`original_scripts/CocoEvalAllFolders_luggage.py`](original_scripts/CocoEvalAllFolders_luggage.py). Paths and the size bins are set at the top of the script: for the COCO area convention of the paper set `SMALL_THRESH = 32` and `LARGE_THRESH = 96`. [`train/select_hyperparams.py`](train/select_hyperparams.py) computes the same per-size AP for a single checkpoint (`coco_val.json` / `coco_test.json` in the run folder).
 
 ### 12.5 Inference
 
@@ -1058,21 +1130,24 @@ The custom YOLO26s is the recommended detector for deployment: the same small-ob
 
 ### 12.6 Unattended-luggage pipeline
 
-The full event-level system of Section 6 — luggage + person detection, tracking, OSNet re-identification, ownership and alarms — is in [`pipeline/`](pipeline) ([details](pipeline/README.md)). Put the clips in `videos/` (ABODA from [github.com/kevinlin311tw/ABODA](https://github.com/kevinlin311tw/ABODA); the AVSS 2007 clips are distributed separately), then from the repository root:
+The full event-level system of Section 6 — luggage + person detection, tracking, OSNet re-identification, ownership and alarms — is in [`pipeline/`](pipeline) ([details](pipeline/README.md)). Put the clips in `videos/` (ABODA `video1.avi` … `video11.avi` from [github.com/kevinlin311tw/ABODA](https://github.com/kevinlin311tw/ABODA); the AVSS 2007 clips `AVSS07_medium.mpg`, `AVSS07_easy.mpg` and, for the tracker comparison, `AVSS07_hard.mpg` are distributed separately), then from the repository root:
 
 ```bash
 pip install scipy opencv-python gdown          # gdown fetches the OSNet weights once
 
 # Environment A
 python pipeline/unattended_luggage.py --model yolov12-custom videos/video1.avi
-python pipeline/unattended_luggage.py --all --models yolov12-official,yolov12-custom   # the five clips
+python pipeline/unattended_luggage.py --all --models yolov12-official,yolov12-custom          # the 13 clips (Table 10)
+python pipeline/unattended_luggage.py --all --five --models yolov12-official,yolov12-custom   # the 5 figure clips
+python pipeline/unattended_luggage.py --all --models yolov12-custom --rule pets               # PETS 2006 rule, 3 m / 30 s
+python pipeline/unattended_luggage.py --all --models yolov12-custom --tracker bytetrack       # tracker comparison
 # Environment B
 python pipeline/unattended_luggage.py --all --models yolo26-official,yolo26-custom
 
 python pipeline/make_grid_videos.py            # 2 x 2 comparison videos (Figures 10-15 layout)
 ```
 
-Each run writes the annotated video next to its input, and `events.json` plus a per-frame decision log (`trace.jsonl`) to `runs_pipeline/`; `--all` adds a summary table of alarms, alarm times and owners.
+Each run writes the annotated video next to its input, and `events.json` plus a per-frame decision log (`trace.jsonl`) to `runs_pipeline/`; `--all` adds a summary table and CSV of alarms, alarm times, owners and identity counts (the identity counts are what the tracker comparison compares). The alarms are not scored automatically: there is no frame-level ground truth, so compare them with the events you note while watching the original clip.
 
 ### 12.7 Sanity checks
 
@@ -1097,13 +1172,13 @@ Each run writes the annotated video next to its input, and `events.json` plus a 
 <details>
 <summary><b>Which checkpoint should I use?</b></summary>
 <br>
-For a detector alone, the <b>custom YOLO26s</b> (<code>yolo26s_p234rich_beta1.pt</code>): the same small-object accuracy as the custom YOLOv12s at about 2.5× the frame rate and 27.7% fewer parameters. Inside the unattended-luggage pipeline, the <b>custom YOLOv12s</b> (<code>yolov12s_lsshift_sqrt.pt</code>) did better on the five clips: it found the carried bag in 91% of frames, which is what lets the pipeline name the right owner (5/5).
+For a detector alone, the <b>custom YOLO26s</b> (<code>yolo26s_p234rich_beta1.pt</code>): the same small-object accuracy as the custom YOLOv12s at about 2.5× the frame rate and 27.7% fewer parameters. Inside the unattended-luggage pipeline, the <b>custom YOLOv12s</b> (<code>yolov12s_lsshift_sqrt.pt</code>) did better on the five figure clips: it found the carried bag in 91% of frames, which is what lets the pipeline name the right owner (5/5).
 </details>
 
 <details>
 <summary><b>Why is the stride-4 level appended on YOLOv12s but inserted on YOLO26s — and why is stride 32 removed only on YOLO26s?</b></summary>
 <br>
-On YOLO26s the stride-32 level draws 0.01 positives per small object, so its head is nearly idle; removing it and moving the capacity to strides 4 and 8 gave the largest single gain (+3.33 on its own detector). On YOLOv12s the same change costs 6.1% of large-object mAP@50: a YOLOv12s anchor expresses each box edge as a 16-bin distribution in feature cells, so a stride-16 anchor reaches at most 256 px and stride 32 is needed for large boxes. YOLO26s regresses offsets directly and has no such range limit (§5.5).
+On YOLO26s the stride-32 level draws 0.01 positives per small object, so its head is nearly idle; removing it and moving the capacity to strides 4 and 8 makes the model smaller and adds a further step on top of the stride-4 level and DySample, which carry most of the gain (component ablation, paper Appendix A.5). On YOLOv12s the same change costs 6.1% of large-object mAP@50: a YOLOv12s anchor expresses each box edge as a 16-bin distribution in feature cells, so a stride-16 anchor reaches at most 256 px and stride 32 is needed for large boxes. YOLO26s regresses offsets directly and has no such range limit (§5.5).
 </details>
 
 <details>
@@ -1115,13 +1190,25 @@ YOLO26s has no NMS: its one-to-one branch picks exactly one anchor per object by
 <details>
 <summary><b>The loss change alone lowers mAP@50-95. Is that a bug?</b></summary>
 <br>
-No — it is the trade the paper reports: on both detectors the loss/assignment change alone trades localization for detection (mAP@50-95 −0.35% on YOLO26s, −0.37% on YOLOv12s). For β = 1 it is also the predicted signature: compressing the margins between better- and worse-localized anchors helps where IoU is noisiest (small objects) and costs a little at strict IoU. The architecture improves both metrics, and the combination is best on the primary metric (§3.4, §5.1).
+No, and it is not a real trade-off either: the change of the loss axis on its own (−0.19 points on YOLO26s, −0.20 on YOLOv12s) is below the noise floor (§5.1). On YOLOv12s the curriculum loss alone is a null result on the primary metric too; it pays off only on top of the stride-4 level (+1.08 points). On YOLO26s the architecture alone and the combination are tied on small objects (§3.4, §5.1).
 </details>
 
 <details>
 <summary><b>Why are there no "best run" numbers per cell?</b></summary>
 <br>
-Because they would tabulate selection bias. Re-running configurations that had won an exploratory round regressed by −0.55% on average; picking the best of 174 YOLO26s runs on large-object mAP@50 is expected to exceed the mean by ~7.25% from noise alone. Every reported number is a 3-seed mean of one configuration (§4, §5.3).
+Because they would tabulate selection bias. Re-running configurations that had won an exploratory round regressed by −0.55 points on average; picking the best of 174 YOLO26s runs on large-object mAP@50 is expected to exceed the mean by ~7.25% from noise alone. Every reported number is a 3-seed mean of one configuration (§4, §5.3).
+</details>
+
+<details>
+<summary><b>Were the hyperparameters chosen on the test split?</b></summary>
+<br>
+No. Every candidate is ranked by small-object mAP@50 on the <b>validation</b> split, and <code>train/select_hyperparams.py</code> reproduces that ranking from the run folders of a sweep. The paper compares the two splits (Appendix A.4): the value selected on validation is also the best on test, or within single-run noise of it, in every search (§3.7).
+</details>
+
+<details>
+<summary><b>Do the AVSS 2007 / ABODA clips have ground truth?</b></summary>
+<br>
+Not at frame level. The abandonment, the object, the owner and the instant the owner leaves were determined by watching the original videos, independently of any detector output, and every alarm was judged against those notes (§6.4). The per-frame detection shares use reference positions from the YOLOv12s custom run, which favours that detector. Treat the event-level numbers as a check of how detection quality reaches the alarms, not as a benchmark.
 </details>
 
 <details>
@@ -1157,14 +1244,17 @@ Open a GitHub issue, or write to Constantin Catargiu at <a href="mailto:constant
 - [x] Patched code pinned to exact upstream commits (YOLOv12 `2db2bae`, Ultralytics `12d61b8`) and installed by one script
 - [x] Final architectures **and** every tried variant shipped as configs, each with what / why / outcome
 - [x] All loss / assignment search intervals and optima reported (Table 6) and shipped as runnable grid scripts
+- [x] Hyperparameters selected on the **validation** split, with the runner-up and its gap for every parameter — and the selection shipped as a script ([`select_hyperparams.py`](train/select_hyperparams.py))
+- [x] Complete training and evaluation settings stated (optimizer, augmentation, seeds, evaluation thresholds; §4)
 - [x] Exact training settings (`args.yaml`) and per-epoch curves of every released run
 - [x] All six trained checkpoints released
 - [x] Headline results reported as **mean ± std over 3 seeds**; noise floor and selection bias measured
-- [x] Negative results documented — the four null transfers, β split, size-conditional β, depth 6, global context at every level, widening P2
+- [x] Negative results documented — the four unresolved transfers (with direct tests of the two central explanations), β split, size-conditional β, depth 6, global context at every level, widening P2
 - [x] COCO evaluator for the per-size metrics shipped
 - [x] Inference-speed protocol stated (RTX 4090, batch 1, 640 px, FP16, median over 500 images, pre- and post-processing included)
 - [x] Leakage-free split script and the near-duplicate / leakage audit in [`dataset_tools/`](dataset_tools)
-- [x] Unattended-luggage pipeline code (tracking, re-identification, ownership, alarms) in [`pipeline/`](pipeline), with the calibrated re-ID thresholds
+- [x] Unattended-luggage pipeline code (tracking, re-identification, ownership, alarms) in [`pipeline/`](pipeline), with the calibrated re-ID thresholds, the 13 evaluation clips listed, the PETS 2006 rule (`--rule pets`) and SORT / ByteTrack for the tracker comparison (`--tracker`)
+- [ ] Frame-level ground truth for the evaluation videos — not available; outcomes were judged by inspecting the original videos (§6.4)
 
 ---
 
@@ -1174,7 +1264,7 @@ Open a GitHub issue, or write to Constantin Catargiu at <a href="mailto:constant
 
 **The pipeline tracks people.** Ownership relies on following individuals and re-identifying them with appearance embeddings (OSNet). Video surveillance and automated processing of personal data are regulated (e.g. GDPR in the EU); compliance — including any required impact assessment — is the deployer's responsibility.
 
-**Event-level evidence is small.** The alarm results rest on five clips and one development sequence; they show the mechanism, not a rate. A larger annotated video benchmark is needed before quoting alarm accuracy.
+**Event-level evidence is small.** The alarm results rest on 13 public clips, one of them the development sequence, judged by inspection rather than against frame-level ground truth; they show how detection quality reaches the alarms, not a deployable rate. A larger annotated video benchmark is needed before quoting alarm accuracy.
 
 ---
 

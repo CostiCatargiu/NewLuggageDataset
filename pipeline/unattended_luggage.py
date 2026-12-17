@@ -95,6 +95,29 @@ LOG_PAIRS_EVERY_N = 1  # bag/owner snapshot cadence in frames (0 = never)
 SAVE_OUTPUT = True
 SHOW = True
 FRAME_LIMIT = 0  # stop after N frames (0 = whole video)
+DEDUPE = None  # (iou, share): drop a box that overlaps a stronger one by this IoU, or lies this far inside it. For detectors without NMS (RT-DETR)
+HIDE_LABELS = False  # boxes only: no tags or confidences on the video
+CLEAN_VIEW = False  # hide bags still being "found" (no owner yet): far fewer boxes on screen
+FOCUS_BAGS = ()  # bag numbers (e.g. 31): draw only these bags and their owners
+STORY_SNAPS = False  # True: save a few close-ups per bag that was left or reunited (stories/ + stories.json)
+ONLY_OWNERS = False  # draw only the people who own a bag (hides everyone else)
+IMPROVE = frozenset()  # opt-in fixes on top of the paper algorithm; any of {"spawn", "unseen", "owner", "guard", "anchor"} (empty = the paper behaviour)
+ANCHOR_RECLAIM_DIAG = 0.8  # "anchor": a standing bag only gets its id back from a box within this many diagonals of it
+GUARD_SECONDS = 12.0  # "guard": somebody who has spent this many seconds right beside the standing bag...
+GUARD_D_H = 0.8  # ...who is still this close (person-heights) counts as keeping an eye on it
+SPAWN_CONFIRM_FRAMES = 3  # "spawn": a new id needs this many detections on the same spot...
+SPAWN_CONFIRM_MAX_GAP = 0.3  # ...each no more than this many seconds after the last...
+SPAWN_MIN_CONF = {"person": 0.30, "luggage": 0.30}  # ...and one of them at least this confident
+UNSEEN_MAX_S = 60.0  # "unseen": a standing bag keeps its countdown running while the detector misses it, up to this long
+UNSEEN_OCCLUSION = 0.40  # ...unless a person standing IN FRONT of it covers this share of its box
+OWNER_REPLACE_LEAD = 0.5  # "owner": the better-supported person needs 50 % more evidence than the weak owner
+WEAK_CARRY_S = 0.5  # "owner": an owner elected on less carry evidence than this stays open to a better-supported person
+TRACKER = "ours"  # "ours" (cascade + appearance, the paper); "bytetrack" / "sort" replace the association step (Appendix A.8); also --tracker
+# Alarm rule: "paper" = 2.5 person-heights / 10 s (Table 5); "pets" = the PETS 2006 rule, 3 m / 30 s, with
+# 3 m = 1.76 person-heights (1 h = 1.7 m), used for the second half of Table A6; also --rule
+ALARM_RULE = "paper"
+PETS_D_AWAY = 3.0 / 1.7
+PETS_UNATTENDED_SECONDS = 30.0
 WINDOW_NAME = "Unattended Luggage   [q] quit   [space] pause   [s] screenshot"
 
 # =============================== MODELS ======================================
@@ -130,14 +153,16 @@ RUN_ALL_ON_START = False  # the two families need different environments
 MODEL_LABEL = MODEL_PROFILES[MODEL_PROFILE]["label"]  # set again in run()
 
 # The test set: --all runs every profile on each of these, one after another.
-# The five clips of the paper (AVSS 2007 medium is the development sequence).
+# The 13 clips of Table 10: i-LIDS AVSS 2007 medium (the development sequence) and easy, and
+# all eleven ABODA videos. Figures 10-15 use five of them (AVSS medium and easy, ABODA 1, 9, 10).
 TEST_VIDEOS = [
     r"videos/AVSS07_medium.mpg",
     r"videos/AVSS07_easy.mpg",
-    r"videos/video1.avi",
-    r"videos/video9.avi",
-    r"videos/video10.avi",
-]
+] + [rf"videos/video{i}.avi" for i in range(1, 12)]
+# The five clips of Figures 10-15 (--five).
+FIGURE_VIDEOS = [r"videos/AVSS07_medium.mpg", r"videos/AVSS07_easy.mpg",
+                 r"videos/video1.avi", r"videos/video9.avi", r"videos/video10.avi"]
+# The tracker comparison of Appendix A.8 also used the AVSS 2007 hard clip (videos/AVSS07_hard.mpg).
 
 PERSON_CLASS_IDS = [0]  # COCO 'person'
 # None = keep every class the luggage model emits (correct for a custom luggage model).
@@ -1257,6 +1282,35 @@ def nms_dets_xyxy(dets, iou_thr=0.60, class_agnostic=True):
     return keep
 
 
+def dedupe_dets(hi, lo, rule, log_role=None):
+    """Drop duplicate and nested boxes, strongest first, over the confident and the weak list together."""
+    if not rule or not (hi or lo):
+        return hi, lo
+    iou_thr, share = rule
+    allv = sorted([(d, True) for d in hi] + [(d, False) for d in lo], key=lambda t: t[0]["conf"], reverse=True)
+    keep, out_hi, out_lo = [], [], []
+    for d, strong in allv:
+        a = d["bbox"]
+        aa = max(1e-9, (a[2] - a[0]) * (a[3] - a[1]))
+        dup = False
+        for k in keep:
+            b = k["bbox"]
+            iw, ih = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+            if iw <= 0 or ih <= 0:
+                continue
+            inter = iw * ih
+            bb = max(1e-9, (b[2] - b[0]) * (b[3] - b[1]))
+            if inter / (aa + bb - inter) >= iou_thr or inter / min(aa, bb) >= share:
+                dup = True
+                break
+        if not dup:
+            keep.append(d)
+            (out_hi if strong else out_lo).append(d)
+    if log_role and len(keep) != len(hi) + len(lo):
+        LOG.event("nms", role=log_role, before=len(hi) + len(lo), after=len(keep), rule="dedupe")
+    return out_hi, out_lo
+
+
 # -----------------------------
 # Hungarian matching
 # -----------------------------
@@ -1430,6 +1484,131 @@ def claim_locks(dets, tracks, now_t, role=""):
                 best_for_trk[sid] = (ov, di)
     return [(di, sid) for di, (ov, sid) in best_for_det.items()
             if best_for_trk.get(sid, (0.0, None))[1] == di]
+
+
+# ---------------------------------------------------------------------------------------------
+# SORT / ByteTrack as a replacement for the association step (comparison runs). They only decide
+# which detection belongs to which existing track; spawning, ownership and alarms stay as they are.
+# ---------------------------------------------------------------------------------------------
+_EXT = {}
+
+
+def ext_reset():
+    _EXT.clear()
+
+
+def ext_associate(role, dets, dets_low, tracks, now_t, fps):
+    """-> (matches, unmatched_det, unmatched_track_ids, low_matches), the same shape cascade_match gives."""
+    import simple_trackers
+    e = _EXT.get(role)
+    if e is None:
+        ttl = PERSON_TTL_SECONDS if role == "person" else min(LUGGAGE_TTL_SECONDS, 10.0)
+        e = _EXT[role] = {"trk": simple_trackers.Tracker(TRACKER, max_age=int(ttl * fps)),
+                          "map": {}, "pending": []}
+    hi_ids, lo_ids = e["trk"].update([d["bbox"] for d in dets], [d["bbox"] for d in dets_low])
+    matches, un_det, used, low, e["pending"] = [], set(), set(), [], []
+    for di, tid in enumerate(hi_ids):
+        if tid is None:
+            continue                      # not confirmed yet: no track for it, as in the original trackers
+        sid = e["map"].get(tid)
+        if sid is not None and sid in tracks and sid not in used:
+            matches.append((di, sid))
+            used.add(sid)
+        else:
+            un_det.add(di)
+            e["pending"].append((tid, np.array(dets[di]["bbox"], float)))
+    for di, tid in enumerate(lo_ids):
+        sid = e["map"].get(tid) if tid is not None else None
+        if sid is not None and sid in tracks and sid not in used:
+            low.append((di, sid))
+            used.add(sid)
+    return matches, un_det, set(tracks) - used, low
+
+
+def ext_bind(role, tracks, now_t):
+    """After new tracks were created: tie each unmatched tracker id to the track born on its box."""
+    e = _EXT.get(role)
+    if not e:
+        return
+    taken = set(e["map"].values())
+    for tid, bb in e["pending"]:
+        for sid, st in tracks.items():
+            if sid in taken or st["last_seen_t"] < now_t:
+                continue
+            if iou_xyxy(bb, st["bbox"]) > 0.8:
+                e["map"][tid] = sid
+                taken.add(sid)
+                break
+    e["pending"] = []
+
+
+# ---------------------------------------------------------------------------------------------
+# Bag stories: a few close-ups per bag, so one bag's case can be read without the full frame.
+# ---------------------------------------------------------------------------------------------
+STORY_SIZE = (480, 360)
+
+
+def story_crop(frame, items, caption, tag):
+    """items: [(bbox, colour, label)]. A 4:3 close-up that contains all of them, with only those boxes drawn."""
+    H, W = frame.shape[:2]
+    x1 = min(b[0] for b, _, _ in items); y1 = min(b[1] for b, _, _ in items)
+    x2 = max(b[2] for b, _, _ in items); y2 = max(b[3] for b, _, _ in items)
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    w = max((x2 - x1) * 1.5, (y2 - y1) * 1.5 * 4 / 3, 200.0)
+    w = min(w, W)
+    h = min(w * 3 / 4, H)
+    w = h * 4 / 3
+    ox = float(np.clip(cx - w / 2, 0, max(0, W - w)))
+    oy = float(np.clip(cy - h / 2, 0, max(0, H - h)))
+    crop = frame[int(oy):int(oy + h), int(ox):int(ox + w)]
+    if crop.size == 0:
+        return None
+    k = STORY_SIZE[0] / crop.shape[1]
+    img = cv2.resize(crop, STORY_SIZE, interpolation=cv2.INTER_AREA)
+    for b, col, lab in items:
+        p1 = (int((b[0] - ox) * k), int((b[1] - oy) * k))
+        p2 = (int((b[2] - ox) * k), int((b[3] - oy) * k))
+        cv2.rectangle(img, p1, p2, col, 3, cv2.LINE_AA)
+        draw_label(img, lab, p1[0], p1[1] - 6, col, scale=0.6, thickness=2)
+    bar = img.copy()
+    cv2.rectangle(bar, (0, STORY_SIZE[1] - 34), (STORY_SIZE[0], STORY_SIZE[1]), (12, 16, 21), -1)
+    img = cv2.addWeighted(bar, 0.78, img, 0.22, 0)
+    cv2.putText(img, f"{tag}  |  {caption}", (10, STORY_SIZE[1] - 11), FONT, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    return img
+
+
+def story_save(stories, run_dir, lid, tag, kind, caption, now_t, img, extra=None):
+    if img is None:
+        return
+    d = os.path.join(run_dir, "stories")
+    os.makedirs(d, exist_ok=True)
+    e = stories.setdefault(lid, {"lid": lid, "tag": tag, "snaps": []})
+    fn = f"L{lid}_{len(e['snaps']) + 1}_{kind}.jpg"
+    cv2.imwrite(os.path.join(d, fn), img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    e["snaps"].append({"kind": kind, "t": round(float(now_t), 2), "caption": caption, "file": "stories/" + fn, **(extra or {})})
+
+
+def story_step(stories, run_dir, frame, lid, tag, st, state, owner, bb, now_t):
+    """Called once per visible bag per frame. Keeps the last good 'with the owner' picture and saves the turning points."""
+    mem = st.setdefault("_story", {"prev": state, "owned": None, "owned_t": -1e9, "left_t": None})
+    prev = mem["prev"]
+    mem["prev"] = state
+    bag = (bb, STATE_COLOR[state], tag)
+    if state == OWNED and owner is not None and now_t - mem["owned_t"] >= 1.0:
+        mem["owned"] = story_crop(frame, [bag, (owner["bbox"], COLOR_OWNER, f"P{st['owner_pid']}")], "with its owner", tag)
+        mem["owned_t"] = now_t
+    if state == UNATTENDED and prev != UNATTENDED and prev != ALARM:
+        if mem["owned"] is not None:
+            story_save(stories, run_dir, lid, tag, "owner", "with its owner", mem["owned_t"], mem["owned"])
+        mem["left_t"] = now_t
+        story_save(stories, run_dir, lid, tag, "left", f"owner P{st['owner_pid']} has left", now_t,
+                   story_crop(frame, [bag], "owner has left", tag))
+    elif state == OWNED and prev in (UNATTENDED, ALARM):
+        story_save(stories, run_dir, lid, tag, "back", "the owner is back", now_t,
+                   story_crop(frame, [bag] + ([(owner["bbox"], COLOR_OWNER, f"P{st['owner_pid']}")] if owner is not None else []),
+                              "owner is back", tag))
+        mem["owned"], mem["owned_t"] = None, -1e9
+
 
 
 def cascade_match(dets, tracks, now_t, role="", **kw):
@@ -1631,6 +1810,56 @@ def prune_tracks_by_ttl(tracks, ttl_seconds: float):
 # -----------------------------
 # Duplicate suppression
 # -----------------------------
+_SPAWN_CANDS = {"person": [], "luggage": []}
+
+
+def spawn_confirmed(role, d, now_t):
+    """IMPROVE 'spawn': a brand-new id only for a box seen several times on the same spot.
+
+    One-frame boxes (clothes taken for a bag, half a person) used to become ids of their own,
+    which then fought over owners. Returning identities are not affected: this runs only after
+    the revive/reclaim step has found nobody to give the box to.
+    """
+    if "spawn" not in IMPROVE:
+        return True
+    cands = _SPAWN_CANDS[role]
+    cands[:] = [c for c in cands if now_t - c["t"] <= SPAWN_CONFIRM_MAX_GAP]
+    bb = d["bbox"]
+    hit = next((c for c in cands if c["t"] < now_t and iou_xyxy(bb, c["bbox"]) >= 0.4), None)
+    if hit is None:
+        cands.append({"bbox": list(bb), "t": now_t, "n": 1, "conf": float(d["conf"])})
+        return False
+    hit.update(bbox=list(bb), t=now_t, n=hit["n"] + 1, conf=max(hit["conf"], float(d["conf"])))
+    if hit["n"] >= SPAWN_CONFIRM_FRAMES and hit["conf"] >= SPAWN_MIN_CONF[role]:
+        cands.remove(hit)
+        return True
+    return False
+
+
+def box_covered_by_people(bbox, persons):
+    """Share of the box hidden behind the person boxes (largest single cover)."""
+    x1, y1, x2, y2 = bbox
+    area = max(1.0, (x2 - x1) * (y2 - y1))
+    best = 0.0
+    for p in persons:
+        a, b, c, e = p["bbox"]
+        w, h = min(x2, c) - max(x1, a), min(y2, e) - max(y1, b)
+        if w > 0 and h > 0:
+            best = max(best, w * h / area)
+    return best
+
+
+def box_blocked_by_front_people(bbox, persons):
+    """Share of the box hidden by people standing in front of it (feet lower in the picture).
+
+    People behind or beside a bag cannot hide it; counting them as occluders paused the
+    countdown of every bag that sat among seated passengers.
+    """
+    x1, y1, x2, y2 = bbox
+    h = max(1.0, y2 - y1)
+    return box_covered_by_people(bbox, [p for p in persons if p["bbox"][3] >= y2 - 0.15 * h])
+
+
 def should_spawn_new_track(det, tracks, now_t,
                            suppress_iou=NEW_TRACK_SUPPRESS_IOU,
                            suppress_dist=NEW_TRACK_SUPPRESS_DIST,
@@ -1686,6 +1915,10 @@ def revive_from_memory(det, retired, now_t, memory_sec, revive_iou, revive_dist,
         iou = iou_xyxy(det["bbox"], st["bbox"])
         sx, sy = bottom_center(st["bbox"])
         dist = math.hypot(dbx - sx, dby - sy)
+        if ("anchor" in IMPROVE and "static_anchor" in st and is_static(st, now_t)
+                and st["last_seen_t"] - st.get("carrier_t", -1e9) > CARRIER_MAX_AGE
+                and dist > ANCHOR_RECLAIM_DIAG * max(8.0, box_diag(st["bbox"]))):
+            continue  # improved: a standing bag does not come back somewhere else
         max_dist = (scale_gate(st["bbox"], revive_dist, REVIVE_DIAG, MATCH_DIST_MIN_PX)
                     * min(1.0 + REVIVE_DIST_GROWTH * gap,
                           1e9 if max_scale is None else float(max_scale)))
@@ -1722,6 +1955,10 @@ def reclaim_plausible(role, st, det, now_t):
     jump = math.hypot(ncx - ocx, ncy - ocy)
     if role == "luggage":
         carried = st["last_seen_t"] - st.get("carrier_t", -1e9) <= CARRIER_MAX_AGE
+        if "anchor" in IMPROVE and not carried and is_static(st, now_t):
+            # improved: a bag that has been standing still stays where it is. A box far from it, however
+            # similar in colour, is another object (a passer-by's bag), not the bag walking away on its own.
+            return jump <= ANCHOR_RECLAIM_DIAG * max(8.0, box_diag(st["bbox"]))
         return carried or jump <= RECLAIM_LUGGAGE_MAX_JUMP_DIAG * max(8.0, box_diag(st["bbox"]))
     h = st.get("h_ref") or (st["bbox"][3] - st["bbox"][1])
     return jump <= (RECLAIM_PERSON_BASE_H + RECLAIM_PERSON_SPEED_H * gap) * max(MIN_PERSON_H, h)
@@ -2285,7 +2522,7 @@ def maybe_switch_owner(st, now_t, owner_far=False):
     st["challenger"] = None
 
 
-def maybe_reelect_provisional(st, pmap, now_t):
+def maybe_reelect_provisional(st, pmap, now_t, margin=None):
     """A coin-toss owner gives way to whoever clearly leads on proximity evidence (fix 3)."""
     owner, score = st["owner_pid"], st.get("score", {})
     visible = [p for p in score if p in pmap and p != owner]
@@ -2293,7 +2530,7 @@ def maybe_reelect_provisional(st, pmap, now_t):
         st["prov_ch"] = None
         return
     lead = max(visible, key=score.get)
-    if score[lead] <= (1.0 + PROVISIONAL_LEAD) * score.get(owner, 0.0):
+    if score[lead] <= (1.0 + (PROVISIONAL_LEAD if margin is None else margin)) * score.get(owner, 0.0):
         st["prov_ch"] = None
         return
     if st.get("prov_ch") != lead:
@@ -2396,6 +2633,14 @@ def update_ownership(st, persons, now_t, dt, taken_pids=frozenset()):
             and st.get("owner_rule") in WEAK_OWNER_RULES
             and (st.get("owner_margin") or 0.0) < PROVISIONAL_MARGIN):
         maybe_reelect_provisional(st, pmap, now_t)
+    elif ("owner" in IMPROVE and PROVISIONAL_OWNER and st["owner_pid"] is not None
+            and st["state"] == UNATTENDED
+            and st.get("owner_rule") in WEAK_OWNER_RULES + ("carried-it", "carrying")
+            and st.get("carry", {}).get(st["owner_pid"], 0.0) < WEAK_CARRY_S
+            and (st.get("owner_margin") or 0.0) < 1.0):
+        # improved: an owner picked on a flicker of evidence gives way to whoever really
+        # stood by the bag, even after the "owner" has already walked off
+        maybe_reelect_provisional(st, pmap, now_t, margin=OWNER_REPLACE_LEAD)
     owner_pid = st["owner_pid"]
     last_near = st.get("last_near", True)
     d_limit = D_AWAY if last_near else D_RETURN_FRAC * D_AWAY  # hysteresis
@@ -2528,6 +2773,25 @@ def update_ownership(st, persons, now_t, dt, taken_pids=frozenset()):
                 companion_near = pid
                 break
 
+    if "guard" in IMPROVE and is_static(st, now_t):
+        # improved: somebody who stays right beside a standing bag (the passenger sitting next to it)
+        # is looking after it, carried or not. Counted in seconds spent close, not in detector hits,
+        # so a bag the model rarely sees is still covered.
+        gs = st.setdefault("guard_s", {})
+        for pid, d in dists.items():
+            if pid == owner_pid or d is None:
+                continue
+            if d <= GUARD_D_H:
+                gs[pid] = min(gs.get(pid, 0.0) + dt, GUARD_SECONDS * 3)
+            elif pid in gs:
+                gs[pid] = max(0.0, gs[pid] - dt)
+        if companion_near is None and not owner_near:
+            for pid, v in gs.items():
+                d = dists.get(pid)
+                if v >= GUARD_SECONDS and d is not None and d <= GUARD_D_H:
+                    companion_near = pid
+                    break
+
     near = owner_near or companion_near is not None
     standing = is_static(st, now_t) or not REQUIRE_STATIC_FOR_ALARM
 
@@ -2576,6 +2840,12 @@ def update_ownership(st, persons, now_t, dt, taken_pids=frozenset()):
             st["unattended_s"] = 0.0
             _start_away_evidence(st)
         if seen_now:  # the countdown only advances while the bag itself is observed
+            st["unattended_s"] += dt
+        elif ("unseen" in IMPROVE and standing
+              and now_t - st.get("last_seen_t", -1e9) <= UNSEEN_MAX_S
+              and box_blocked_by_front_people(st["bbox"], persons) < UNSEEN_OCCLUSION):
+            # improved: a standing bag the detector merely misses (and nobody stands in front
+            # of) is still there; its clock keeps running
             st["unattended_s"] += dt
         st["away_elapsed"] = now_t - st["away_since"]
         _accrue_away_evidence(st, owner_d, dt, seen=seen_now)
@@ -2953,6 +3223,7 @@ def run():
     next_luggage_id = 1
     luggage_tracks = {}  # LID -> the same + {state, owner_pid, votes, away_since, unattended_s}
     retired_bags = {}  # LID -> state of bags that vanished, kept for LUGGAGE_MEMORY_SEC
+    stories = {}  # LID -> close-ups of that bag (see story_step)
     retired_persons = {}  # PID -> same, so a returning person keeps their id and their bags
 
     alarm_manager = AlarmManager()
@@ -2981,6 +3252,7 @@ def run():
                       "bag_static_sec": BAG_STATIC_SEC, "w_carry": W_CARRY,
                       "d_carry": D_CARRY, "group_attendance": GROUP_ATTENDANCE,
                       "d_return": round(D_RETURN_FRAC * D_AWAY, 3),
+                      "tracker": TRACKER, "alarm_rule": ALARM_RULE,
                       "carrier_prediction": CARRIER_PREDICTION},
               reid=reid_note, reid_sim=dict(REID_SIM) if REID is not None else None)
 
@@ -3077,23 +3349,30 @@ def run():
                         LOG.event("det", role="person", conf=round(float(cf), 3),
                                   bbox=bb, weak=True)  # frame cannot be replayed later
 
+        person_dets, person_dets_low = dedupe_dets(person_dets, person_dets_low, DEDUPE, "person")
+
         if REID is not None and (person_dets or person_dets_low):
             embs = REID.embed(frame, [d["bbox"] for d in person_dets + person_dets_low])
             for d, e in zip(person_dets + person_dets_low, embs):
                 d["app"] = e
 
         p_prev = {sid: center_xyxy(st["bbox"]) for sid, st in person_tracks.items()}
-        p_matches, p_unmatched_det, p_unmatched_tracks = cascade_match(
-            person_dets, person_tracks, now_t, role="person",
-            require_same_class=False,
-            max_relink_age=PERSON_MAX_RELINK_AGE,
-            match_iou_thr=PERSON_MATCH_IOU_THR,
-            match_dist_thr=PERSON_MATCH_DIST_THR,
-            class_mismatch_penalty=0.0,
-            app_weight=W_APP
-        )
+        ext_p_low = []
+        if TRACKER != "ours":
+            p_matches, p_unmatched_det, p_unmatched_tracks, ext_p_low = ext_associate(
+                "person", person_dets, person_dets_low, person_tracks, now_t, video_fps)
+        else:
+            p_matches, p_unmatched_det, p_unmatched_tracks = cascade_match(
+                person_dets, person_tracks, now_t, role="person",
+                require_same_class=False,
+                max_relink_age=PERSON_MAX_RELINK_AGE,
+                match_iou_thr=PERSON_MATCH_IOU_THR,
+                match_dist_thr=PERSON_MATCH_DIST_THR,
+                class_mismatch_penalty=0.0,
+                app_weight=W_APP
+            )
 
-        if REFUSE_JUMPED_MATCHES and PERSON_TIGHT_GATING:
+        if TRACKER == "ours" and REFUSE_JUMPED_MATCHES and PERSON_TIGHT_GATING:
             # the same refusal the luggage tracks get: a quiet track that reappears far
             # away is a different human, and taking that detection strands the one it
             # was actually following (AVSSS07_MEDIUmo frame 427, P5 <-> P8)
@@ -3119,8 +3398,12 @@ def run():
                       role="person")
 
         # second pass over the weak detections, then age whatever is still unmatched
-        p_low, p_unmatched_tracks = recover_with_low_conf(
-            person_dets_low, person_tracks, p_unmatched_tracks, now_t, role="person")
+        if TRACKER != "ours":
+            p_low = ext_p_low
+            p_unmatched_tracks = set(p_unmatched_tracks) - {sid for _, sid in p_low}
+        else:
+            p_low, p_unmatched_tracks = recover_with_low_conf(
+                person_dets_low, person_tracks, p_unmatched_tracks, now_t, role="person")
         update_tracks_with_matches(
             person_dets_low, person_tracks, p_low, p_unmatched_tracks,
             dt_frame=dt, now_t=now_t,
@@ -3138,13 +3421,14 @@ def run():
 
             # a detection sitting on top of a recent track IS that track; spawning here is
             # the textbook way to end up with two ids for one human
-            holder = owner_of_fragment(d["bbox"], person_tracks, now_t)
+            holder = (None if TRACKER != "ours"
+                      else owner_of_fragment(d["bbox"], person_tracks, now_t))
             if holder is not None:
                 LOG.event("spawn_suppressed", role="person", reason="fragment", of=holder,
                           conf=round(d["conf"], 3), bbox=d["bbox"])
                 continue
 
-            if not should_spawn_new_track(d, person_tracks, now_t,
+            if TRACKER == "ours" and not should_spawn_new_track(d, person_tracks, now_t,
                                           PERSON_NEW_TRACK_SUPPRESS_IOU,
                                           PERSON_NEW_TRACK_SUPPRESS_DIST,
                                           PERSON_NEW_TRACK_SUPPRESS_MAX_AGE):
@@ -3155,7 +3439,7 @@ def run():
             # someone who walked back into view keeps the id they had -- whether their old
             # track is still coasting or already retired -- so every bag that elected them
             # as owner stays bound to the right person (note 3)
-            old_pid, how = (None, None) if is_fragment_box(d["bbox"]) else reclaim_identity(
+            old_pid, how = (None, None) if (TRACKER != "ours" or is_fragment_box(d["bbox"])) else reclaim_identity(
                 d, retired_persons, person_tracks, p_unmatched_tracks, claimed_p, now_t,
                 PERSON_MEMORY_SEC, PERSON_REVIVE_IOU, PERSON_REVIVE_DIST,
                 min_sim=sim_thr("revive", max(APP_MIN_SIM_REVIVE, PERSON_REVIVE_MIN_SIM)),
@@ -3178,6 +3462,11 @@ def run():
                 person_tracks[old_pid] = st
                 continue
 
+            if not spawn_confirmed("person", d, now_t):
+                LOG.event("spawn_suppressed", role="person", reason="unconfirmed",
+                          conf=round(d["conf"], 3), bbox=d["bbox"])
+                continue
+
             pid = next_person_id
             next_person_id += 1
             cx, cy = center_xyxy(d["bbox"])
@@ -3196,6 +3485,9 @@ def run():
                 "app": d.get("app"),
                 "trajectory": deque([(int(cx), int(cy), now_t)], maxlen=TRAJECTORY_MAX_POINTS)
             }
+
+        if TRACKER != "ours":
+            ext_bind("person", person_tracks, now_t)
 
         for pid, st in prune_tracks_by_ttl(person_tracks, PERSON_TTL_SECONDS).items():
             LOG.event("track_lost", role="person", tid=pid,
@@ -3278,6 +3570,8 @@ def run():
         luggage_dets_low = nms_dets_xyxy(luggage_dets_low, iou_thr=LUGGAGE_DET_NMS_IOU,
                                          class_agnostic=True)
 
+        luggage_dets, luggage_dets_low = dedupe_dets(luggage_dets, luggage_dets_low, DEDUPE, "luggage")
+
         # a standing bag somebody walks in front of keeps its box (fix 1)
         update_occlusion_hold(luggage_tracks, person_tracks, now_t)
 
@@ -3298,21 +3592,28 @@ def run():
             st["carrier_pred_t"] = now_t
 
         l_prev = {sid: center_xyxy(st["bbox"]) for sid, st in luggage_tracks.items()}
-        l_matches, l_unmatched_det, l_unmatched_tracks = cascade_match(
-            luggage_dets, luggage_tracks, now_t, role="luggage",
-            require_same_class=False,  # allow cross-class relink
-            max_relink_age=LUGGAGE_MAX_RELINK_AGE,
-            match_iou_thr=LUGGAGE_MATCH_IOU_THR,
-            match_dist_thr=LUGGAGE_MATCH_DIST_THR,
-            class_mismatch_penalty=CLASS_MISMATCH_PENALTY,
-            use_stable_class_for_penalty=True,
-            app_weight=W_APP
-        )
+        ext_l_low = []
+        if TRACKER != "ours":
+            l_matches, l_unmatched_det, l_unmatched_tracks, ext_l_low = ext_associate(
+                "luggage", luggage_dets, luggage_dets_low, luggage_tracks, now_t, video_fps)
+        else:
+            l_matches, l_unmatched_det, l_unmatched_tracks = cascade_match(
+                luggage_dets, luggage_tracks, now_t, role="luggage",
+                require_same_class=False,  # allow cross-class relink
+                max_relink_age=LUGGAGE_MAX_RELINK_AGE,
+                match_iou_thr=LUGGAGE_MATCH_IOU_THR,
+                match_dist_thr=LUGGAGE_MATCH_DIST_THR,
+                class_mismatch_penalty=CLASS_MISMATCH_PENALTY,
+                use_stable_class_for_penalty=True,
+                app_weight=W_APP
+            )
 
         # A track that went quiet and then reappears far away has almost certainly landed
         # on a different object. Keeping its owner would let a stranger's departure alarm
         # on a bag they never touched, so the ownership is torn up and re-elected.
-        if REFUSE_JUMPED_MATCHES:
+        if TRACKER != "ours":
+            pass
+        elif REFUSE_JUMPED_MATCHES:
             # ...and with REFUSE_JUMPED_MATCHES the match is not made at all: the box is a
             # new (or revived) object, and the track keeps its own object, owner and alarm
             for di, sid in list(l_matches):
@@ -3344,8 +3645,12 @@ def run():
 
         # a bag half hidden behind a passer-by is still detected, just weakly -- keeping
         # its track alive here is what stops the timer from restarting under a new id
-        l_low, l_unmatched_tracks = recover_with_low_conf(
-            luggage_dets_low, luggage_tracks, l_unmatched_tracks, now_t, role="luggage")
+        if TRACKER != "ours":
+            l_low = ext_l_low
+            l_unmatched_tracks = set(l_unmatched_tracks) - {sid for _, sid in l_low}
+        else:
+            l_low, l_unmatched_tracks = recover_with_low_conf(
+                luggage_dets_low, luggage_tracks, l_unmatched_tracks, now_t, role="luggage")
         update_tracks_with_matches(
             luggage_dets_low, luggage_tracks, l_low, l_unmatched_tracks,
             dt_frame=dt, now_t=now_t,
@@ -3363,14 +3668,15 @@ def run():
             d = luggage_dets[di]
 
             # prevent duplicate LIDs for same physical bag
-            if not should_spawn_new_track(d, luggage_tracks, now_t, matched=l_matched_now):
+            if TRACKER == "ours" and not should_spawn_new_track(d, luggage_tracks, now_t,
+                                                                matched=l_matched_now):
                 LOG.event("spawn_suppressed", role="luggage", cls=d["cls"],
                           conf=round(d["conf"], 3), bbox=d["bbox"])
                 continue
 
             # a bag returning to the same spot keeps its ID, its owner and its timer
             # ...whether its old track is still coasting or already retired
-            old_lid, how = reclaim_identity(
+            old_lid, how = (None, None) if TRACKER != "ours" else reclaim_identity(
                 d, retired_bags, luggage_tracks, l_unmatched_tracks, claimed_l, now_t,
                 LUGGAGE_MEMORY_SEC, LUGGAGE_REVIVE_IOU, LUGGAGE_REVIVE_DIST,
                 min_sim=APP_MIN_SIM_REVIVE, max_scale=LUGGAGE_REVIVE_MAX_SCALE,
@@ -3395,6 +3701,11 @@ def run():
                 st["vx"] = st["vy"] = 0.0
                 update_appearance(st, d.get("app"))
                 luggage_tracks[old_lid] = st
+                continue
+
+            if not spawn_confirmed("luggage", d, now_t):
+                LOG.event("spawn_suppressed", role="luggage", reason="unconfirmed", cls=d["cls"],
+                          conf=round(d["conf"], 3), bbox=d["bbox"])
                 continue
 
             lid = next_luggage_id
@@ -3446,8 +3757,13 @@ def run():
                 "trajectory": deque([(int(cx), int(cy), now_t)], maxlen=TRAJECTORY_MAX_POINTS)
             }
 
+        if TRACKER != "ours":
+            ext_bind("luggage", luggage_tracks, now_t)
+
         # (3) merge any duplicates that slipped through
-        merge_overlapping_tracks(luggage_tracks, now_t, merge_iou=MERGE_TRACK_IOU, max_age=MERGE_TRACK_MAX_AGE)
+        if TRACKER == "ours":
+            merge_overlapping_tracks(luggage_tracks, now_t, merge_iou=MERGE_TRACK_IOU,
+                                     max_age=MERGE_TRACK_MAX_AGE)
 
         # standing / moving, from the frames each bag was actually matched on
         for st in luggage_tracks.values():
@@ -3481,6 +3797,10 @@ def run():
         for p in persons:
             x1, y1, x2, y2 = p["bbox"]
             owns = owner_of.get(p["tid"], [])
+            if FOCUS_BAGS:
+                owns = [l for l in owns if l in FOCUS_BAGS]
+            if (ONLY_OWNERS or FOCUS_BAGS) and not owns:
+                continue
             color = COLOR_OWNER if owns else COLOR_PERSON
             cv2.rectangle(annotated, (int(x1), int(y1)), (int(x2), int(y2)), color,
                           1 if p.get("pred") else 2)
@@ -3489,7 +3809,8 @@ def run():
             if SHOW_TRAJECTORIES and p["tid"] in person_tracks and (owns or not TRAJECTORY_OWNERS_ONLY):
                 draw_trajectory(annotated, person_tracks[p["tid"]]["trajectory"], color, now_t)
 
-            draw_label(annotated, f"P{p['tid']} {p['conf']:.2f}", x1, y1 - 6, color)
+            if not HIDE_LABELS:
+                draw_label(annotated, f"P{p['tid']} {p['conf']:.2f}", x1, y1 - 6, color)
 
         # --- luggage: ownership state machine + annotation ---
         visible_luggage = 0
@@ -3551,6 +3872,15 @@ def run():
                 elif state == OWNED:
                     owned_now += 1
 
+            if STORY_SNAPS and is_recent:
+                tag0 = f"{short_name(str(luggage_names.get(int(st['cls_stable']), st['cls_stable'])))}{lid}"
+                story_step(stories, run_dir, frame, lid, tag0, st, state, owner, bb, now_t)
+                if state == ALARM and lid in alarm_manager.active and not st["_story"].get("alarm_done"):
+                    st["_story"]["alarm_done"] = True
+                    story_save(stories, run_dir, lid, tag0, "alarm", f"ALARM after {st['unattended_s']:.0f} s", now_t,
+                               story_crop(frame, [(bb, COLOR_ALARM, tag0)], "alarm", tag0),
+                               {"owner": st["owner_pid"]})
+            hide = (CLEAN_VIEW and state == PENDING) or (bool(FOCUS_BAGS) and lid not in FOCUS_BAGS)
             color = STATE_COLOR[state]
             if state == ALARM and alarm_manager.is_flashing(lid, now_t):
                 color = (255, 255, 255)
@@ -3558,10 +3888,11 @@ def run():
                 color = ZONE_ALERT_COLOR
 
             x1, y1, x2, y2 = bb
-            cv2.rectangle(annotated, (int(x1), int(y1)), (int(x2), int(y2)), color,
-                          3 if state == ALARM else (1 if pred_flag else 2))
+            if not hide:
+                cv2.rectangle(annotated, (int(x1), int(y1)), (int(x2), int(y2)), color,
+                              3 if state == ALARM else (1 if pred_flag else 2))
 
-            if SHOW_TRAJECTORIES:
+            if SHOW_TRAJECTORIES and not hide:
                 draw_trajectory(annotated, st["trajectory"], color, now_t)
 
             cid = int(st["cls_stable"])
@@ -3572,7 +3903,8 @@ def run():
             if state in (UNATTENDED, ALARM):
                 label += f"  {st['unattended_s']:.0f}s"
             # alarm plate stays red with black text even while the box flashes
-            draw_label(annotated, label, x1, y1 - 6, COLOR_ALARM if state == ALARM else color)
+            if not hide and not HIDE_LABELS:
+                draw_label(annotated, label, x1, y1 - 6, COLOR_ALARM if state == ALARM else color)
 
             own = f"P{st['owner_pid']}" if st["owner_pid"] is not None else "-"
             progress = None
@@ -3612,7 +3944,7 @@ def run():
                           people_near={str(p): round(d, 2) for p, d in near3})
 
             # the bag/owner pairing this whole script exists for
-            if owner is not None:
+            if owner is not None and not hide:
                 bx, by = bottom_center(bb)
                 ox, oy = bottom_center(owner["bbox"])
                 cv2.line(annotated, (int(bx), int(by)), (int(ox), int(oy)), color, 2, cv2.LINE_AA)
@@ -3687,6 +4019,10 @@ def run():
               person_ids_used=next_person_id - 1, luggage_ids_used=next_luggage_id - 1,
               event_counts=LOG.counts)
     LOG.close()
+
+    if stories:
+        with open(os.path.join(run_dir, "stories.json"), "w") as f:
+            json.dump(sorted(stories.values(), key=lambda e: e["lid"]), f, indent=1)
 
     with open(os.path.join(run_dir, EVENTS_JSON), "w") as f:
         json.dump({
@@ -3771,7 +4107,7 @@ def _read_run_summary(run_dir):
     return out
 
 
-def run_batch(profiles, videos, show=False):
+def run_batch(profiles, videos, show=False, extra=()):
     """Every profile on every video, each in a fresh process, then one summary table + CSV."""
     import csv
     import glob
@@ -3796,16 +4132,17 @@ def run_batch(profiles, videos, show=False):
     for video in videos:
         for prof in profiles:
             print(f"\n{'=' * 78}\n  {os.path.basename(video)}   x   {prof}\n{'=' * 78}", flush=True)
-            cmd = [_sys.executable, script, "--model", prof, video] + ([] if show else ["--no-show"])
+            cmd = [_sys.executable, script, "--model", prof, video] + list(extra) + ([] if show else ["--no-show"])
             t0 = time.time()
             rc = subprocess.run(cmd).returncode
             dirs = sorted(glob.glob(os.path.join(OUT_DIR, f"{_slug(video)}__{prof}__*")),
                           key=os.path.getmtime)
             run_dir = dirs[-1] if rc == 0 and dirs else None
-            rows.append({"video": os.path.basename(video), "model": prof, "exit": rc,
+            rows.append({"video": os.path.basename(video), "model": prof, "tracker": TRACKER,
+                         "rule": ALARM_RULE, "exit": rc,
                          "minutes": round((time.time() - t0) / 60, 1), **_read_run_summary(run_dir)})
 
-    cols = ["video", "model", "exit", "alarms", "first_alarm_s", "owner", "confidence",
+    cols = ["video", "model", "tracker", "rule", "exit", "alarms", "first_alarm_s", "owner", "confidence",
             "person_ids", "luggage_ids", "minutes", "run_dir"]
     csv_path = os.path.join(OUT_DIR, f"batch_{started}.csv")
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -3841,7 +4178,24 @@ if __name__ == "__main__":
     ap.add_argument("--videos", nargs="+", help="with --all: use these videos instead of TEST_VIDEOS")
     ap.add_argument("--show", action="store_true", help="with --all: show the window for every run")
     ap.add_argument("--no-show", action="store_true", help="do not open the preview window")
+    ap.add_argument("--five", action="store_true", help="with --all: only the five clips of Figures 10-15")
+    ap.add_argument("--tracker", choices=["ours", "bytetrack", "sort"],
+                    help="association step (default: ours; bytetrack/sort = comparison of Appendix A.8)")
+    ap.add_argument("--rule", choices=["paper", "pets"],
+                    help="alarm rule: paper = 2.5 h / 10 s (default), pets = 3 m / 30 s (Table A6)")
     args = ap.parse_args()
+
+    extra = []
+    if args.tracker:
+        TRACKER = args.tracker
+        extra += ["--tracker", args.tracker]
+    if args.rule:
+        ALARM_RULE = args.rule
+        extra += ["--rule", args.rule]
+    if ALARM_RULE == "pets":
+        D_AWAY, UNATTENDED_SECONDS = PETS_D_AWAY, PETS_UNATTENDED_SECONDS
+    if TRACKER != "ours" or ALARM_RULE != "paper":
+        RUN_TAG += ("" if TRACKER == "ours" else f"_{TRACKER}") + ("" if ALARM_RULE == "paper" else "_pets")
 
     import sys as _sys
     if args.all or (RUN_ALL_ON_START and len(_sys.argv) == 1):
@@ -3849,7 +4203,8 @@ if __name__ == "__main__":
         unknown = [p for p in profs if p not in MODEL_PROFILES]
         if unknown:
             ap.error(f"unknown profile(s) {unknown}; choose from {list(MODEL_PROFILES)}")
-        run_batch(profs, args.videos or TEST_VIDEOS, show=args.show)
+        run_batch(profs, args.videos or (FIGURE_VIDEOS if args.five else TEST_VIDEOS), show=args.show,
+                  extra=extra)
     else:
         if args.video:
             VIDEO_IN = args.video
